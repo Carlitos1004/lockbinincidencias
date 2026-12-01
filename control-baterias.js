@@ -5,21 +5,21 @@
 // Vida útil programada: 24 meses.
 // =========================================================================
 const DIAS_MES = 30.4375;
-const UMBRALES = { prematura: 3, temprana: 12, corta: 18, planificar: 20, vida: 24 };   // en meses
+const UMBRALES = { prematura: 6, temprana: 12, corta: 18, planificar: 20, vida: 24 };   // en meses (24 = fin de la garantía)
 
 const CLASES = {
-  prematura: { txt: "🔴 Falla prematura", ayuda: "Duró menos de 3 meses" },
-  temprana:  { txt: "🟠 Falla temprana",  ayuda: "Duró de 3 a 12 meses" },
+  prematura: { txt: "🔴 Falla prematura", ayuda: "Duró menos de 6 meses" },
+  temprana:  { txt: "🟠 Falla temprana",  ayuda: "Duró de 6 a 12 meses" },
   corta:     { txt: "🟡 Vida corta",      ayuda: "Duró de 12 a 18 meses" },
+  tardia:    { txt: "🔵 Vida casi completa", ayuda: "Duró de 18 a 24 meses" },
+  fuera:     { txt: "⚫ Más de 24 m · fuera de garantía", ayuda: "Superó los 24 meses de vida útil: ya no cubre garantía" },
   sinfallo:  { txt: "🔁 Retirada sin fallo", ayuda: "La batería estaba bien: volvió a stock o se reutilizó en otro equipo" },
-  cumplido:  { txt: "🟢 Ciclo cumplido",  ayuda: "Duró 18 meses o más" },
-  servicio:  { txt: "⚪ En servicio",      ayuda: "Activa, menos de 18 meses" },
-  fin:       { txt: "🟢 Ciclo cumplido (en servicio)", ayuda: "Activa, 18 meses o más" },
-  planificar:{ txt: "⏰ Planificar cambio", ayuda: "Activa, 20 meses o más" },
-  vencida:   { txt: "⏰ Vida útil superada", ayuda: "Activa, 24 meses o más" }
+  servicio:  { txt: "⚪ En servicio",      ayuda: "Activa, menos de 20 meses" },
+  planificar:{ txt: "⏰ Planificar cambio", ayuda: "Activa, de 20 a 24 meses" }
 };
 
 let filas = [];
+let lineasPres = [];
 
 const esc = t => { const d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; };
 const fmtFecha = f => f ? new Date(f).toLocaleDateString("es-ES") : "—";
@@ -33,8 +33,8 @@ function textoDuracion(dias) {
 function clasificar(estado, dias) {
   if (dias == null) return null;
   const m = meses(dias);
-  if (estado === "Retirada") return m < UMBRALES.prematura ? "prematura" : m < UMBRALES.temprana ? "temprana" : m < UMBRALES.corta ? "corta" : "cumplido";
-  return m >= UMBRALES.vida ? "vencida" : m >= UMBRALES.planificar ? "planificar" : m >= UMBRALES.corta ? "fin" : "servicio";
+  if (estado === "Retirada") return m < UMBRALES.prematura ? "prematura" : m < UMBRALES.temprana ? "temprana" : m < UMBRALES.corta ? "corta" : m < UMBRALES.vida ? "tardia" : "fuera";
+  return m >= UMBRALES.vida ? "fuera" : m >= UMBRALES.planificar ? "planificar" : "servicio";
 }
 const mediana = arr => { if (!arr.length) return null; const s = [...arr].sort((a, b) => a - b); const k = Math.floor(s.length / 2); return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
 
@@ -56,15 +56,19 @@ cargarDatos();
 async function cargarDatos() {
   const tb = document.getElementById("tbody-baterias");
   let comp, equipos, entregas = [], itemsEntrega = [], bateriasOk = [];
+  lineasPres = [];
   try {
     comp = await traer("componentes_retirados",
-      "cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, categoria, reparacion, repo_fecha_entrega, destino",
+      "id, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, categoria, reparacion, repo_fecha_entrega, destino, vandalismo, garantia_cliente",
       q => q.in("tipo_componente", ["Batería Recargable", "Batería No Recargable", "Batería PKCELL"]).order("id"));
     equipos = await traer("equipos", "m_control, cliente, serie_bateria, modelo_bateria, fecha_instalacion", q => q.order("m_control"));
   } catch (err) { tb.innerHTML = `<tr><td colspan="11">Error: ${esc(err.message)}</td></tr>`; return; }
   try {   // baterías marcadas «OK, se reutiliza en otro equipo» en las listas de reposición
     bateriasOk = await traer("reposicion_equipos", "id_ot, m_control, bateria_ok", q => q.eq("bateria_ok", true));
   } catch (e) { /* sin ese dato */ }
+  try {   // líneas de presupuesto (vandalismo): una pieza con presupuesto no es garantía
+    lineasPres = await traer("presupuesto_lineas", "componente_id, m_control, tipo_componente, alcance, id_ot, aprobada, ordenes_presupuesto(numero, estado)");
+  } catch (e) { /* sin presupuestos */ }
   try {   // entregas a clientes (si todavía no existe el SQL 108, se sigue sin ellas)
     entregas = await traer("entregas_cliente", "id, cliente, fecha, albaran");
     itemsEntrega = await traer("entregas_cliente_items", "entrega_id, tipo, subtipo, serial, estado, mc_instalado, categoria", q => q.eq("tipo", "Batería"));
@@ -115,7 +119,10 @@ async function cargarDatos() {
       // Una recargable que vuelve a stock normalmente solo se descargó: se recarga y vuelve a la calle.
       // Su carga también debe durar ~2 años, así que cuenta como un ciclo de carga, no como "sin fallo".
       if (sinFallo && r.tipo_componente === "Batería Recargable") { sinFallo = false; cargaAgotada = true; }
+      const pres = lineasPres.find(l => (l.componente_id != null && String(l.componente_id) === String(r.id)) ||
+        (l.m_control === r.m_control && l.id_ot === r.id_ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo")));
       filas.push({ serial, tipo: r.tipo_componente, cliente: r.cliente, mc: r.m_control, categoria: r.categoria, estado: "Retirada", sinFallo, cargaAgotada,
+        presupuesto: pres ? "PRE-" + String((pres.ordenes_presupuesto || {}).numero || "").padStart(3, "0") : "", vandalismo: !!r.vandalismo, garantiaNo: r.garantia_cliente === "NO",
         desde: i.fecha, origen: i.origen, aprox: !!i.aprox, hasta: r.fecha, dias, clase: sinFallo ? "sinfallo" : clasificar("Retirada", dias),
         causa: cargaAgotada ? "Carga agotada → vuelve a stock para recargar" : sinFallo ? (r.destino || "Batería OK reutilizada") : r.reparacion, idOt: r.id_ot });
     });
@@ -153,6 +160,7 @@ async function cargarDatos() {
   renderResumen();
   renderTabla();
   renderTendencia();
+  iniciarGarantias();
 }
 
 function poblarFiltros() {
@@ -183,15 +191,16 @@ function renderResumen() {
     tarjeta(act.length, "En servicio o en stock del cliente") +
     tarjeta(ret.length, "Retiradas por falla") +
     tarjeta(nSinFallo, "🔁 Retiradas sin fallo (OK)", "sinfallo") +
-    tarjeta(cuenta(retFecha, "prematura"), "🔴 Fallas prematuras (&lt; 3 m)", "prematura", pct(cuenta(retFecha, "prematura"))) +
-    tarjeta(cuenta(retFecha, "temprana"), "🟠 Fallas tempranas (3–12 m)", "temprana", pct(cuenta(retFecha, "temprana"))) +
+    tarjeta(cuenta(retFecha, "prematura"), "🔴 Fallas prematuras (&lt; 6 m)", "prematura", pct(cuenta(retFecha, "prematura"))) +
+    tarjeta(cuenta(retFecha, "temprana"), "🟠 Fallas tempranas (6–12 m)", "temprana", pct(cuenta(retFecha, "temprana"))) +
     tarjeta(cuenta(retFecha, "corta"), "🟡 Vida corta (12–18 m)", "corta", pct(cuenta(retFecha, "corta"))) +
-    tarjeta(cuenta(retFecha, "cumplido"), "🟢 Ciclo cumplido (≥ 18 m)", "cumplido", pct(cuenta(retFecha, "cumplido"))) +
-    tarjeta(cuenta(act, "planificar") + cuenta(act, "vencida"), "⏰ Activas a planificar (≥ 20 m)", "planificar") +
+    tarjeta(cuenta(retFecha, "tardia"), "🔵 Vida casi completa (18–24 m)", "tardia", pct(cuenta(retFecha, "tardia"))) +
+    tarjeta(cuenta(retFecha, "fuera") + cuenta(act, "fuera"), "⚫ Más de 24 m · fuera de garantía", "fuera", "retiradas + activas") +
+    tarjeta(cuenta(act, "planificar"), "⏰ Activas a planificar (20–24 m)", "planificar") +
     tarjeta(med != null ? textoDuracion(med) : "—", "Duración mediana de las retiradas");
   document.querySelectorAll("#resumen-baterias [data-clase]").forEach(t => t.addEventListener("click", () => {
     if (!t.dataset.clase) return;
-    document.getElementById("filtro-clase").value = t.dataset.clase === "planificar" ? "planificar" : t.dataset.clase;
+    document.getElementById("filtro-clase").value = t.dataset.clase;
     document.getElementById("filtro-estado").value = ""; renderTabla();
   }));
 
@@ -200,7 +209,7 @@ function renderResumen() {
   retFecha.forEach(f => { (porTipo[f.tipo] = porTipo[f.tipo] || []).push(f.dias); });
   const sinFecha = ret.length - retFecha.length;
   document.getElementById("por-tipo").innerHTML = Object.keys(porTipo).length
-    ? `<table class="tabla-revision" style="max-width:640px;"><thead><tr><th>Tipo</th><th>Retiradas por falla</th><th>Duración mediana</th><th>Duración media</th><th>Prematuras (&lt; 3 m)</th></tr></thead><tbody>` +
+    ? `<table class="tabla-revision" style="max-width:640px;"><thead><tr><th>Tipo</th><th>Retiradas por falla</th><th>Duración mediana</th><th>Duración media</th><th>Prematuras (&lt; 6 m)</th></tr></thead><tbody>` +
       Object.entries(porTipo).sort().map(([t, d]) => `<tr><td>${esc(t)}</td><td>${d.length}</td><td>${textoDuracion(mediana(d))}</td><td>${textoDuracion(d.reduce((a, b) => a + b, 0) / d.length)}</td><td>${d.filter(x => meses(x) < UMBRALES.prematura).length}</td></tr>`).join("") +
       `</tbody></table>${sinFecha ? `<p style="font-size:.85rem;color:var(--gris-500);">${sinFecha} retirada(s) sin fecha de entrega conocida no entran en estos cálculos.</p>` : ""}` : "";
 }
@@ -212,7 +221,7 @@ function renderTabla() {
     return ra ? new Date(b.hasta) - new Date(a.hasta) : (b.dias ?? -1) - (a.dias ?? -1);
   });
   document.getElementById("contador").textContent = `${lista.length} de ${filas.length} baterías`;
-  const color = c => ({ prematura: "#fdeaea", temprana: "#fff1e0", corta: "#fffbe6", planificar: "#fff1e0", vencida: "#fdeaea" }[c] || "");
+  const color = c => ({ prematura: "#fdeaea", temprana: "#fff1e0", corta: "#fffbe6", tardia: "#eef4ff", planificar: "#fff1e0", fuera: "#ececec" }[c] || "");
   document.getElementById("tbody-baterias").innerHTML = lista.length ? lista.map(f => `
     <tr style="background:${color(f.clase)}">
       <td class="celda-mono"><a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.serial)}" title="Ver historial de esta batería">${esc(f.serial)}</a></td><td>${esc(f.tipo)}</td><td>${esc(f.cliente || "—")}</td><td>${f.mc ? `<a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.mc)}" title="Ver historial de este equipo">${esc(f.mc)}</a>` : "—"}</td>
@@ -242,14 +251,114 @@ function renderTendencia() {
 function pestana(cual) {
   document.getElementById("vista-lista-box").hidden = cual !== "lista";
   document.getElementById("vista-tendencia-box").hidden = cual !== "tendencia";
+  document.getElementById("vista-garantias-box").hidden = cual !== "garantias";
+  document.getElementById("tab-garantias-btn").classList.toggle("tab-vista-activa", cual === "garantias");
   document.getElementById("tab-lista-btn").classList.toggle("tab-vista-activa", cual === "lista");
   document.getElementById("tab-tendencia-btn").classList.toggle("tab-vista-activa", cual === "tendencia");
 }
 document.getElementById("tab-lista-btn").addEventListener("click", () => pestana("lista"));
 document.getElementById("tab-tendencia-btn").addEventListener("click", () => pestana("tendencia"));
+document.getElementById("tab-garantias-btn").addEventListener("click", () => pestana("garantias"));
 
 // Los seriales y MC de la tabla abren «Buscar por serial» con su historial ya cargado
 document.getElementById("tbody-baterias").addEventListener("click", ev => {
+  const a = ev.target.closest(".ir-historial"); if (!a) return;
+  sessionStorage.setItem("lockbin_prellenar_busqueda", a.dataset.q);
+  sessionStorage.setItem("lockbin_volver_url", "control-baterias.html");
+  sessionStorage.setItem("lockbin_volver_texto", "Volver a Control de Baterías");
+});
+
+
+// =========================================================================
+// GARANTÍAS: cambios de batería por falla en un rango de fechas.
+// Cuenta como garantía una batería retirada POR FALLA que:
+//   · no tiene presupuesto (ni línea en una orden de presupuesto),
+//   · no está marcada como vandalismo ni «sin garantía» en la revisión,
+//   · y duró menos de 24 meses (a partir de ahí ya no cubre garantía).
+// Las retiradas «sin fallo» (batería OK) no son cambios por garantía.
+// =========================================================================
+function motivoGarantia(f) {
+  if (f.presupuesto) return "presupuesto";
+  if (f.vandalismo || f.garantiaNo) return "vandalismo";
+  if (f.dias == null) return "sinfecha";
+  if (meses(f.dias) >= UMBRALES.vida) return "fuera";
+  return "garantia";
+}
+const MOTIVOS = {
+  garantia:    { txt: "🛡️ Garantía", fondo: "" },
+  presupuesto: { txt: "💰 Con presupuesto (no es garantía)", fondo: "#eef4ff" },
+  vandalismo:  { txt: "🚨 Vandalismo / sin garantía (no es garantía)", fondo: "#fdeaea" },
+  fuera:       { txt: "⚫ Más de 24 m (fuera de garantía)", fondo: "#ececec" },
+  sinfecha:    { txt: "❓ Sin fecha de entrega (revisar)", fondo: "#fffbe6" }
+};
+let garantiasVista = [];
+
+function aIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function rangoRapido(k) {
+  const h = new Date(); let d, a;
+  if (k === "mes") { d = new Date(h.getFullYear(), h.getMonth(), 1); a = h; }
+  else if (k === "mespas") { d = new Date(h.getFullYear(), h.getMonth() - 1, 1); a = new Date(h.getFullYear(), h.getMonth(), 0); }
+  else if (k === "trim") { d = new Date(h.getFullYear(), Math.floor(h.getMonth() / 3) * 3, 1); a = h; }
+  else { d = new Date(h.getFullYear(), 0, 1); a = h; }
+  document.getElementById("gar-desde").value = aIso(d);
+  document.getElementById("gar-hasta").value = aIso(a);
+  renderGarantias();
+}
+function renderGarantias() {
+  const desde = document.getElementById("gar-desde").value, hasta = document.getElementById("gar-hasta").value;
+  const tipo = document.getElementById("gar-tipo").value, cli = document.getElementById("gar-cliente").value.trim().toLowerCase();
+  const motivoSel = document.getElementById("gar-motivo").value;
+  const enRango = filas.filter(f => f.estado === "Retirada" && !f.sinFallo && f.hasta).filter(f => {
+    const d = String(f.hasta).slice(0, 10);
+    return (!desde || d >= desde) && (!hasta || d <= hasta) && (!tipo || f.tipo === tipo) && (!cli || (f.cliente || "").toLowerCase().includes(cli));
+  }).map(f => ({ ...f, motivo: motivoGarantia(f) }));
+  const cuenta = k => enRango.filter(f => f.motivo === k).length;
+  const tarjeta = (n, txt, k, extra) => `<div class="tarjeta-resumen" data-motivo="${k || ""}" style="${k ? "cursor:pointer;" : ""}"><strong>${n}</strong><span>${txt}</span>${extra ? `<small>${extra}</small>` : ""}</div>`;
+  document.getElementById("gar-resumen").innerHTML =
+    tarjeta(enRango.length, "Baterías cambiadas por falla en el rango", "") +
+    tarjeta(cuenta("garantia"), "🛡️ Cambiadas por garantía", "garantia") +
+    tarjeta(cuenta("presupuesto"), "💰 Con presupuesto", "presupuesto") +
+    tarjeta(cuenta("vandalismo"), "🚨 Vandalismo / sin garantía", "vandalismo") +
+    tarjeta(cuenta("fuera"), "⚫ Más de 24 m", "fuera") +
+    tarjeta(cuenta("sinfecha"), "❓ Sin fecha de entrega", "sinfecha");
+  document.querySelectorAll("#gar-resumen [data-motivo]").forEach(t => t.addEventListener("click", () => {
+    if (!t.dataset.motivo) return;
+    document.getElementById("gar-motivo").value = document.getElementById("gar-motivo").value === t.dataset.motivo ? "" : t.dataset.motivo;
+    renderGarantias();
+  }));
+  // Desglose de las de garantía por tipo de batería y por cliente
+  const gar = enRango.filter(f => f.motivo === "garantia");
+  const agrupa = clave => { const o = {}; gar.forEach(f => { const k = clave(f); o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+  const tablita = (cab, datos) => datos.length ? `<table class="tabla-revision" style="max-width:360px;"><thead><tr><th>${cab}</th><th>Garantías</th></tr></thead><tbody>${datos.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
+  document.getElementById("gar-desglose").innerHTML = gar.length
+    ? `<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;">${tablita("Tipo de batería", agrupa(f => f.tipo))}${tablita("Cliente", agrupa(f => f.cliente || "—"))}${tablita("Duración", agrupa(f => CLASES[f.clase] ? CLASES[f.clase].txt : "—"))}</div>` : "";
+  garantiasVista = enRango.filter(f => !motivoSel || f.motivo === motivoSel).sort((a, b) => new Date(b.hasta) - new Date(a.hasta));
+  document.getElementById("gar-contador").textContent = `${garantiasVista.length} de ${enRango.length} baterías en el rango`;
+  document.getElementById("tbody-garantias").innerHTML = garantiasVista.length ? garantiasVista.map(f => `
+    <tr style="background:${MOTIVOS[f.motivo].fondo}">
+      <td>${fmtFecha(f.hasta)}</td>
+      <td class="celda-mono"><a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.serial)}">${esc(f.serial)}</a></td><td>${esc(f.tipo)}</td><td>${esc(f.cliente || "—")}</td>
+      <td>${f.mc ? `<a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.mc)}">${esc(f.mc)}</a>` : "—"}</td>
+      <td>${fmtFecha(f.desde)}${f.aprox ? " <small>(aprox.)</small>" : ""}</td><td>${textoDuracion(f.dias)}</td>
+      <td>${MOTIVOS[f.motivo].txt}${f.presupuesto ? " · " + esc(f.presupuesto) : ""}</td>
+      <td>${esc(f.causa || "—")}</td>
+      <td>${f.idOt ? `<a href="ot-detalle.html?ot=${esc(f.idOt)}">${esc(f.idOt)}</a>` : "—"}</td>
+    </tr>`).join("") : `<tr><td colspan="10">Ninguna en este rango.</td></tr>`;
+}
+function iniciarGarantias() {
+  document.getElementById("gar-tipo").innerHTML = '<option value="">Todos los tipos</option>' + [...new Set(filas.map(f => f.tipo))].sort().map(t => `<option>${esc(t)}</option>`).join("");
+  document.getElementById("gar-motivo").innerHTML = '<option value="">Todos los motivos</option>' + Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}">${v.txt}</option>`).join("");
+  rangoRapido("anio");
+}
+["gar-desde", "gar-hasta", "gar-tipo", "gar-cliente", "gar-motivo"].forEach(id => document.getElementById(id).addEventListener("input", renderGarantias));
+document.querySelectorAll("[data-rango]").forEach(b => b.addEventListener("click", () => rangoRapido(b.dataset.rango)));
+document.getElementById("gar-copiar").addEventListener("click", async e => {
+  const cab = ["Fecha cambio", "Serial retirado", "Tipo", "Cliente", "MC", "Entregada", "Duración (días)", "Motivo", "Presupuesto", "Causa", "OT"];
+  const txt = [cab, ...garantiasVista.map(f => [fmtFecha(f.hasta), f.serial, f.tipo, f.cliente || "", f.mc || "", fmtFecha(f.desde), f.dias == null ? "" : f.dias, MOTIVOS[f.motivo].txt, f.presupuesto, f.causa || "", f.idOt || ""])].map(r => r.join("\t")).join("\n");
+  try { await navigator.clipboard.writeText(txt); e.target.textContent = "✅ Copiado"; } catch { e.target.textContent = "No se pudo copiar"; }
+  setTimeout(() => { e.target.textContent = "📋 Copiar lista"; }, 2000);
+});
+document.getElementById("tbody-garantias").addEventListener("click", ev => {
   const a = ev.target.closest(".ir-historial"); if (!a) return;
   sessionStorage.setItem("lockbin_prellenar_busqueda", a.dataset.q);
   sessionStorage.setItem("lockbin_volver_url", "control-baterias.html");

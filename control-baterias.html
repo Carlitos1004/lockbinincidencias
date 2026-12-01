@@ -33,6 +33,7 @@
   <div class="tabs-vista">
     <button id="tab-lista-btn" class="tab-vista-btn tab-vista-activa">🔋 Baterías</button>
     <button id="tab-tendencia-btn" class="tab-vista-btn">📈 Fallas por mes</button>
+    <button id="tab-garantias-btn" class="tab-vista-btn">🛡️ Garantías</button>
   </div>
 
   <div id="vista-lista-box">
@@ -53,6 +54,33 @@
       <table class="tabla-revision">
         <thead><tr><th>Serial</th><th>Tipo</th><th>Cliente</th><th>MC</th><th>Estado</th><th>Entregada</th><th>Hasta</th><th>Duración</th><th>Clase</th><th>Causa</th><th>OT</th></tr></thead>
         <tbody id="tbody-baterias"><tr><td colspan="11">Cargando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="vista-garantias-box" hidden>
+    <p style="margin:0 0 10px;">Cambios de batería <strong>por falla</strong> en un rango de fechas (fecha en que se retiró). Es <strong>garantía</strong> si no tiene presupuesto, no es vandalismo ni «sin garantía», y duró menos de 24 meses. Las retiradas sin fallo (batería OK) no cuentan.</p>
+    <div class="materiales-controles">
+      <label>Desde <input type="date" id="gar-desde"></label>
+      <label>Hasta <input type="date" id="gar-hasta"></label>
+      <button type="button" class="btn-sec" data-rango="mes">Este mes</button>
+      <button type="button" class="btn-sec" data-rango="mespas">Mes pasado</button>
+      <button type="button" class="btn-sec" data-rango="trim">Este trimestre</button>
+      <button type="button" class="btn-sec" data-rango="anio">Este año</button>
+    </div>
+    <div class="materiales-controles">
+      <select id="gar-tipo"></select>
+      <input type="text" id="gar-cliente" placeholder="Cliente...">
+      <select id="gar-motivo"></select>
+      <button type="button" class="btn-sec" id="gar-copiar">📋 Copiar lista</button>
+      <span id="gar-contador" style="align-self:center;font-size:.9rem;color:var(--gris-500);"></span>
+    </div>
+    <div id="gar-resumen" class="resumen-cliente"></div>
+    <div id="gar-desglose" style="margin:12px 0;"></div>
+    <div class="scroll-x-tabla">
+      <table class="tabla-revision">
+        <thead><tr><th>Cambio</th><th>Serial retirado</th><th>Tipo</th><th>Cliente</th><th>MC</th><th>Entregada</th><th>Duración</th><th>Motivo</th><th>Causa</th><th>OT</th></tr></thead>
+        <tbody id="tbody-garantias"><tr><td colspan="10">Cargando...</td></tr></tbody>
       </table>
     </div>
   </div>
