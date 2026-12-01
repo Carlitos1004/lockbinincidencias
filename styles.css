@@ -276,7 +276,7 @@ body {
 }
 
 .panel-body {
-  max-width: 720px;
+  max-width: none;   /* PRUEBA: todas las páginas a ancho completo (antes 720px; para volver, poner 720px) */
   margin: 48px auto;
   padding: 0 24px;
 }
@@ -662,7 +662,7 @@ body {
 /* --- Revisión de taller --- */
 
 .panel-body-ancho {
-  max-width: 1100px;
+  max-width: none;   /* PRUEBA: antes 1100px */
 }
 
 .tabla-garantias-wrap {
