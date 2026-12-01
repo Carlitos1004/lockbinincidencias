@@ -293,6 +293,7 @@ const MOTIVOS = {
   sinfecha:    { txt: "❓ Sin fecha de entrega (revisar)", fondo: "#fffbe6" }
 };
 let garantiasVista = [];
+let garCliente = "";   // cliente elegido pulsando en la lista de la derecha (nombre exacto, en mayúsculas)
 
 function aIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function rangoRapido(k) {
@@ -309,10 +310,13 @@ function renderGarantias() {
   const desde = document.getElementById("gar-desde").value, hasta = document.getElementById("gar-hasta").value;
   const tipo = document.getElementById("gar-tipo").value, cli = document.getElementById("gar-cliente").value.trim().toLowerCase();
   const motivoSel = document.getElementById("gar-motivo").value;
-  const enRango = filas.filter(f => f.estado === "Retirada" && !f.sinFallo && f.hasta).filter(f => {
+  if (cli) garCliente = "";   // escribir en el campo de cliente anula el cliente elegido en la lista
+  const claveCli = f => (f.cliente || "—").trim().toUpperCase();
+  const sinFiltroCli = filas.filter(f => f.estado === "Retirada" && !f.sinFallo && f.hasta).filter(f => {
     const d = String(f.hasta).slice(0, 10);
-    return (!desde || d >= desde) && (!hasta || d <= hasta) && (!tipo || f.tipo === tipo) && (!cli || (f.cliente || "").toLowerCase().includes(cli));
+    return (!desde || d >= desde) && (!hasta || d <= hasta) && (!tipo || f.tipo === tipo);
   }).map(f => ({ ...f, motivo: motivoGarantia(f) }));
+  const enRango = sinFiltroCli.filter(f => garCliente ? claveCli(f) === garCliente : (!cli || (f.cliente || "").toLowerCase().includes(cli)));
   const cuenta = k => enRango.filter(f => f.motivo === k).length;
   const tarjeta = (n, txt, k, extra) => `<div class="tarjeta-resumen" data-motivo="${k || ""}" style="${k ? "cursor:pointer;" : ""}"><strong>${n}</strong><span>${txt}</span>${extra ? `<small>${extra}</small>` : ""}</div>`;
   document.getElementById("gar-resumen").innerHTML =
@@ -332,9 +336,14 @@ function renderGarantias() {
   const agrupa = clave => { const o = {}; gar.forEach(f => { const k = clave(f); o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
   const tablita = (cab, datos) => datos.length ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>${cab}</th><th>Garantías</th></tr></thead><tbody>${datos.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
   document.getElementById("gar-izq").innerHTML = gar.length ? tablita("Tipo de batería", agrupa(f => f.tipo)) + tablita("Duración", agrupa(f => CLASES[f.clase] ? CLASES[f.clase].txt : "—")) : "<p style='font-size:.85rem;color:var(--gris-500);'>Sin garantías en el rango.</p>";
-  document.getElementById("gar-der").innerHTML = gar.length ? tablita("Cliente", agrupa(f => f.cliente || "—")) : "";
+  // La lista de clientes no se recorta al elegir uno, para poder cambiar de cliente; se agrupa sin distinguir mayúsculas
+  const porCli = {}; sinFiltroCli.filter(f => f.motivo === "garantia").forEach(f => { const k = claveCli(f); porCli[k] = (porCli[k] || 0) + 1; });
+  const filasCli = Object.entries(porCli).sort((a, b) => b[1] - a[1]);
+  document.getElementById("gar-der").innerHTML = filasCli.length
+    ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>Cliente <small>(pulsa para ver sus baterías)</small></th><th>Garantías</th></tr></thead><tbody>${filasCli.map(([k, n]) =>
+        `<tr class="gar-cli-fila" data-cli="${esc(k)}" style="cursor:pointer;${k === garCliente ? "background:#e3efd0;font-weight:600;" : ""}"><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
   garantiasVista = enRango.filter(f => !motivoSel || f.motivo === motivoSel).sort((a, b) => new Date(b.hasta) - new Date(a.hasta));
-  document.getElementById("gar-contador").textContent = `${garantiasVista.length} de ${enRango.length} baterías en el rango`;
+  document.getElementById("gar-contador").textContent = `${garantiasVista.length} de ${enRango.length} baterías en el rango` + (garCliente ? ` · cliente: ${garCliente}` : "");
   document.getElementById("tbody-garantias").innerHTML = garantiasVista.length ? garantiasVista.map(f => `
     <tr style="background:${MOTIVOS[f.motivo].fondo}">
       <td>${fmtFecha(f.hasta)}</td>
@@ -352,6 +361,13 @@ function iniciarGarantias() {
   rangoRapido("anio");
 }
 ["gar-desde", "gar-hasta", "gar-tipo", "gar-cliente", "gar-motivo"].forEach(id => document.getElementById(id).addEventListener("input", renderGarantias));
+document.getElementById("gar-der").addEventListener("click", ev => {
+  const tr = ev.target.closest(".gar-cli-fila"); if (!tr) return;
+  garCliente = garCliente === tr.dataset.cli ? "" : tr.dataset.cli;                   // volver a pulsarlo lo quita
+  document.getElementById("gar-cliente").value = "";
+  document.getElementById("gar-motivo").value = "";                                    // se ven todas sus baterías, no solo las de garantía
+  renderGarantias();
+});
 document.querySelectorAll("[data-rango]").forEach(b => b.addEventListener("click", () => rangoRapido(b.dataset.rango)));
 document.getElementById("gar-copiar").addEventListener("click", async e => {
   const cab = ["Fecha cambio", "Serial retirado", "Tipo", "Cliente", "MC", "Entregada", "Duración (días)", "Motivo", "Presupuesto", "Causa", "OT"];
