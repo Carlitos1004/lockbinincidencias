@@ -252,6 +252,7 @@ function pestana(cual) {
   document.getElementById("vista-lista-box").hidden = cual !== "lista";
   document.getElementById("vista-tendencia-box").hidden = cual !== "tendencia";
   document.getElementById("vista-garantias-box").hidden = cual !== "garantias";
+  document.querySelector(".panel-body").classList.toggle("gar-ancho", cual === "garantias");
   document.getElementById("tab-garantias-btn").classList.toggle("tab-vista-activa", cual === "garantias");
   document.getElementById("tab-lista-btn").classList.toggle("tab-vista-activa", cual === "lista");
   document.getElementById("tab-tendencia-btn").classList.toggle("tab-vista-activa", cual === "tendencia");
@@ -315,7 +316,7 @@ function renderGarantias() {
   const cuenta = k => enRango.filter(f => f.motivo === k).length;
   const tarjeta = (n, txt, k, extra) => `<div class="tarjeta-resumen" data-motivo="${k || ""}" style="${k ? "cursor:pointer;" : ""}"><strong>${n}</strong><span>${txt}</span>${extra ? `<small>${extra}</small>` : ""}</div>`;
   document.getElementById("gar-resumen").innerHTML =
-    tarjeta(enRango.length, "Baterías cambiadas por falla en el rango", "") +
+    tarjeta(enRango.length, "Baterías cambiadas por falla en el rango", "todos") +
     tarjeta(cuenta("garantia"), "🛡️ Cambiadas por garantía", "garantia") +
     tarjeta(cuenta("presupuesto"), "💰 Con presupuesto", "presupuesto") +
     tarjeta(cuenta("vandalismo"), "🚨 Vandalismo / sin garantía", "vandalismo") +
@@ -323,15 +324,15 @@ function renderGarantias() {
     tarjeta(cuenta("sinfecha"), "❓ Sin fecha de entrega", "sinfecha");
   document.querySelectorAll("#gar-resumen [data-motivo]").forEach(t => t.addEventListener("click", () => {
     if (!t.dataset.motivo) return;
-    document.getElementById("gar-motivo").value = document.getElementById("gar-motivo").value === t.dataset.motivo ? "" : t.dataset.motivo;
+    document.getElementById("gar-motivo").value = t.dataset.motivo === "todos" || document.getElementById("gar-motivo").value === t.dataset.motivo ? "" : t.dataset.motivo;
     renderGarantias();
   }));
   // Desglose de las de garantía por tipo de batería y por cliente
   const gar = enRango.filter(f => f.motivo === "garantia");
   const agrupa = clave => { const o = {}; gar.forEach(f => { const k = clave(f); o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
-  const tablita = (cab, datos) => datos.length ? `<table class="tabla-revision" style="max-width:360px;"><thead><tr><th>${cab}</th><th>Garantías</th></tr></thead><tbody>${datos.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
-  document.getElementById("gar-desglose").innerHTML = gar.length
-    ? `<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;">${tablita("Tipo de batería", agrupa(f => f.tipo))}${tablita("Cliente", agrupa(f => f.cliente || "—"))}${tablita("Duración", agrupa(f => CLASES[f.clase] ? CLASES[f.clase].txt : "—"))}</div>` : "";
+  const tablita = (cab, datos) => datos.length ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>${cab}</th><th>Garantías</th></tr></thead><tbody>${datos.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
+  document.getElementById("gar-izq").innerHTML = gar.length ? tablita("Tipo de batería", agrupa(f => f.tipo)) + tablita("Duración", agrupa(f => CLASES[f.clase] ? CLASES[f.clase].txt : "—")) : "<p style='font-size:.85rem;color:var(--gris-500);'>Sin garantías en el rango.</p>";
+  document.getElementById("gar-der").innerHTML = gar.length ? tablita("Cliente", agrupa(f => f.cliente || "—")) : "";
   garantiasVista = enRango.filter(f => !motivoSel || f.motivo === motivoSel).sort((a, b) => new Date(b.hasta) - new Date(a.hasta));
   document.getElementById("gar-contador").textContent = `${garantiasVista.length} de ${enRango.length} baterías en el rango`;
   document.getElementById("tbody-garantias").innerHTML = garantiasVista.length ? garantiasVista.map(f => `
