@@ -2227,3 +2227,7 @@ a.tarjeta-resumen:hover {
 .cambio-col { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; min-width: 0; }
 .cambio-col .campo-scan { flex: 0 0 auto; }
 .cambio-sub { font-size: 0.82rem; color: var(--gris-700); }
+
+/* Pantallas de menú (Operación Diaria, Datos e Inventario, Cierre y Control): contenedor centrado y más estrecho.
+   Para volver al ancho completo, quitar esta regla. */
+.panel-body.menu-centrado { max-width: 1100px; }
