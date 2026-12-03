@@ -38,6 +38,7 @@ async function cargar() {
   }
   await pintarLista();
   cargarPendientes();
+  cargarPropuestas();
 }
 
 let pagina = 1;
@@ -376,3 +377,90 @@ cargar();
 document.getElementById("solo-mixtos").addEventListener("change", () => { pagina = 1; pintarLista(); });
 
 document.querySelectorAll("#modo-cont button").forEach(b => b.addEventListener("click", () => { modoCont = b.dataset.modo; pagina = 1; pintarLista(); }));
+
+
+// ---------- Números de contenedor propuestos por los clientes (cambios_cliente.id_contenedor) ----------
+let propuestas = [];
+const normNum = t => String(t || "").trim().toUpperCase().replace(/\s+/g, "");
+function msgProp(t, error) { const el = document.getElementById("msg-prop"); el.textContent = t; el.style.color = error ? "#c0392b" : "#2e7d32"; }
+
+async function cargarPropuestas() {
+  const tbody = document.getElementById("tbody-prop");
+  let filas = [];
+  try {
+    for (let desde = 0; ; desde += 1000) {
+      const { data, error } = await supabaseClient.from("cambios_cliente")
+        .select("id, fecha, cliente, m_control, id_contenedor").not("id_contenedor", "is", null).is("contenedor_estado", null).order("fecha", { ascending: false }).range(desde, desde + 999);
+      if (error) throw error;
+      filas = filas.concat((data || []).filter(f => String(f.id_contenedor || "").trim()));
+      if (!data || data.length < 1000) break;
+    }
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="7">No se pudieron cargar: ${esc(err.message)} (¿Corriste los SQL 111 y 113?)</td></tr>`;
+    return;
+  }
+  const info = await resolverContenedores(supabaseClient, filas.map(f => f.m_control));
+  const g = gruposPorId();
+  propuestas = filas.map(f => {
+    const mc = String(f.m_control || "").toUpperCase(), cid = info.contenedorDe[mc] || mc;
+    const actual = info.numeros[cid] || "", propuesto = normNum(f.id_contenedor);
+    const cli = String(f.cliente || "").trim().toUpperCase();
+    let aviso = "", tipo = "";
+    if (actual && normNum(actual) === propuesto) { aviso = "Ya tiene ese número"; tipo = "igual"; }
+    else if (actual) { aviso = `⚠️ Ya tiene el Nº ${actual}: aceptar lo reemplazaría`; tipo = "difiere"; }
+    else {
+      const choque = Object.values(datosCont).find(d => d.contenedor_id !== cid && normNum(d.numero) === propuesto && clientesDe(g, d.contenedor_id).some(c => c.toUpperCase() === cli));
+      if (choque) { aviso = `⚠️ El Nº ${propuesto} ya lo tiene otro contenedor del mismo cliente (${choque.contenedor_id})`; tipo = "choque"; }
+    }
+    return { ...f, mc, cid, actual, propuesto, aviso, tipo };
+  });
+  // La misma propuesta repetida (mismo contenedor y número) solo se aplica una vez, pero todas se marcan resueltas
+  document.getElementById("prop-contador").textContent = propuestas.length ? `(${propuestas.length} pendientes)` : "";
+  document.getElementById("prop-aceptar-todos").hidden = propuestas.filter(p => !p.aviso || p.tipo === "igual").length < 2;
+  if (!propuestas.length) { tbody.innerHTML = `<tr><td colspan="7">No hay números propuestos pendientes. ✅</td></tr>`; return; }
+  tbody.innerHTML = propuestas.map((p, i) => `<tr>
+    <td>${fmtFecha(p.fecha)}</td><td>${esc(p.cliente || "—")}</td><td>${esc(p.mc)}</td>
+    <td><small>${esc(p.cid)}</small>${p.actual ? `<br>Nº ${esc(p.actual)}` : ""}</td>
+    <td><strong>${esc(p.propuesto)}</strong></td>
+    <td>${p.aviso ? `<span style="color:${p.tipo === "igual" ? "#2e7d32" : "#c0392b"};font-weight:600;">${esc(p.aviso)}</span>` : ""}</td>
+    <td><div class="acciones-fila">
+      ${p.tipo === "choque" ? "" : `<button type="button" class="btn-prop-aceptar" data-i="${i}">${p.tipo === "igual" ? "Marcar resuelta" : "Aceptar"}</button>`}
+      <button type="button" class="sec btn-prop-descartar" data-i="${i}">Descartar</button>
+    </div></td></tr>`).join("");
+  tbody.querySelectorAll(".btn-prop-aceptar").forEach(b => b.addEventListener("click", () => resolverPropuesta(propuestas[parseInt(b.dataset.i, 10)], true)));
+  tbody.querySelectorAll(".btn-prop-descartar").forEach(b => b.addEventListener("click", () => resolverPropuesta(propuestas[parseInt(b.dataset.i, 10)], false)));
+}
+
+async function marcarPropuesta(id, estado) {
+  const { data: { user } } = await supabaseClient.auth.getUser();
+  const { error } = await supabaseClient.from("cambios_cliente").update({ contenedor_estado: estado, contenedor_resuelto_por: user.email, contenedor_resuelto_en: new Date().toISOString() }).eq("id", id);
+  return error;
+}
+
+async function resolverPropuesta(p, aceptar, sinPreguntar) {
+  if (aceptar && p.tipo === "difiere" && !sinPreguntar && !confirm(`El contenedor ${p.cid} ya tiene el Nº ${p.actual}.\n¿Reemplazarlo por ${p.propuesto}?`)) return false;
+  if (aceptar && p.tipo !== "igual") {
+    const previo = datosCont[p.cid] || {};
+    const { error } = await supabaseClient.from("contenedores").upsert({ contenedor_id: p.cid, numero: p.propuesto, nota: previo.nota || null, actualizado_en: new Date().toISOString() }, { onConflict: "contenedor_id" });
+    if (error) { msgProp("No se pudo guardar: " + error.message, true); return false; }
+    datosCont[p.cid] = { ...previo, contenedor_id: p.cid, numero: p.propuesto, nota: previo.nota || null };
+  }
+  const e = await marcarPropuesta(p.id, aceptar ? "aceptado" : "descartado");
+  if (e) { msgProp("Se guardó el número pero no se pudo marcar la propuesta: " + e.message, true); return false; }
+  if (!sinPreguntar) { msgProp(aceptar ? `✅ Contenedor ${p.cid}: Nº ${p.propuesto}` : "Descartada."); await pintarLista(); await cargarPropuestas(); }
+  return true;
+}
+
+document.getElementById("prop-aceptar-todos").addEventListener("click", async () => {
+  const lista = propuestas.filter(p => !p.aviso || p.tipo === "igual");
+  if (!confirm(`¿Aceptar ${lista.length} propuestas sin aviso?`)) return;
+  let ok = 0;
+  const hechas = new Set();
+  for (const p of lista) {
+    // dos propuestas distintas para el mismo contenedor: solo la más reciente se aplica, la otra queda para revisar
+    if (p.tipo !== "igual" && hechas.has(p.cid)) continue;
+    if (await resolverPropuesta(p, true, true)) { ok++; if (p.tipo !== "igual") hechas.add(p.cid); }
+  }
+  msgProp(`✅ ${ok} propuestas aceptadas.`);
+  await pintarLista(); await cargarPropuestas();
+});

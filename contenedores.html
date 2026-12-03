@@ -68,6 +68,16 @@
   </div>
   <label style="font-size:.9rem;"><input type="checkbox" id="solo-mixtos"> Mostrar solo contenedores cuyas estancias figuran con clientes distintos (revisar)</label>
 
+  <h2 style="margin-top:22px;">Números de contenedor propuestos por clientes <span id="prop-contador" style="font-size:.9rem;font-weight:500;color:#555;"></span></h2>
+  <p style="font-size:.88rem;color:#555;">Lo que los clientes anotan como Id Contenedor al reportar un cambio. Al <strong>aceptar</strong>, ese número queda como número del contenedor donde está el MC; nada se aplica solo.</p>
+  <div class="fila-form"><button type="button" id="prop-aceptar-todos" class="sec" hidden>Aceptar todos los que no tienen aviso</button><span id="msg-prop" class="msg-cont"></span></div>
+  <div class="scroll-x-tabla" style="max-height:340px;">
+    <table class="tabla-revision">
+      <thead><tr><th>Fecha</th><th>Cliente</th><th>MC</th><th>Contenedor actual</th><th>Número propuesto</th><th>Aviso</th><th></th></tr></thead>
+      <tbody id="tbody-prop"><tr><td colspan="7">Cargando...</td></tr></tbody>
+    </table>
+  </div>
+
   <h2 style="margin-top:18px;">Contenedores con varios MC o con número</h2>
   <div class="scroll-x-tabla" style="max-height:340px;">
     <table class="tabla-revision">
