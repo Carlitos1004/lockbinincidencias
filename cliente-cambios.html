@@ -45,15 +45,15 @@
       <button type="button" id="ocr-cerrar" class="btn-secundario btn-compacto">Cerrar</button>
     </div>
 
-    <label class="cambio-etiqueta">Registra los números de serie de la batería retirada y de la nueva</label>
+    <label class="cambio-etiqueta">Registra los números de serie de la batería retirada y de la nueva <small>(BA seguido de 7 números)</small></label>
     <div class="materiales-controles">
       <div class="cambio-col">
         <span class="cambio-sub">Componente retirado</span>
-        <span class="campo-scan"><input type="text" id="cambio-serial-anterior" placeholder="Serial (si lo conoces)"><button type="button" class="btn-scan" data-destino="cambio-serial-anterior" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
+        <span class="campo-scan"><input type="text" id="cambio-serial-anterior" placeholder="Serial, ej. BA2400203" autocapitalize="characters" autocomplete="off"><button type="button" class="btn-scan" data-destino="cambio-serial-anterior" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
       </div>
       <div class="cambio-col">
         <span class="cambio-sub">Componente nuevo</span>
-        <span class="campo-scan"><input type="text" id="cambio-serial-nuevo" placeholder="Serial (si lo conoces)"><button type="button" class="btn-scan" data-destino="cambio-serial-nuevo" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
+        <span class="campo-scan"><input type="text" id="cambio-serial-nuevo" placeholder="Serial, ej. BA2400203" autocapitalize="characters" autocomplete="off"><button type="button" class="btn-scan" data-destino="cambio-serial-nuevo" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
       </div>
     </div>
     <div id="scan-zona" class="qr-zona" hidden>

@@ -8,7 +8,7 @@ let fallasPropias = [];
 
 const ICONOS_ESTADO_CLIENTE = {
   "Nueva": "🆕 Nueva",
-  "Vista": "👀 Vista",
+  "Vista": "Vista",
   "Atendida": "✅ Atendida"
 };
 

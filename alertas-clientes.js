@@ -152,7 +152,7 @@ function renderCambios() {
       <td>${c.cliente || "—"}</td>
       <td>${c.m_control}${c.id_contenedor ? `<br><small>Cont.: ${c.id_contenedor}</small>` : ""}</td>
       <td>${c.tipo_componente || "—"}</td>
-      <td>${c.serial_anterior || "—"} → ${c.serial_nuevo || "—"}</td>
+      <td>${c.serial_anterior || "—"} → ${c.serial_nuevo || "—"}${serialSospechoso(c) ? `<br><small style="color:#b3261e;">⚠️ Serial no válido (debe ser BA + 7 números): revísalo antes de aplicar</small>` : ""}</td>
       <td>${c.descripcion || "—"}</td>
       <td>${c.estado}</td>
       <td><div class="acciones-fila">
@@ -189,6 +189,23 @@ async function actualizarEstadoCambio(id, nuevoEstado) {
   renderResumen();
 }
 
+// Marca como vistos todos los «Nueva» que se están viendo (respeta el filtro de cliente)
+async function marcarTodosVistos(tabla, lista, filtroClienteId, recargar) {
+  const fCliente = document.getElementById(filtroClienteId).value.trim().toLowerCase();
+  const ids = lista.filter(x => x.estado === "Nueva" && (!fCliente || (x.cliente || "").toLowerCase().includes(fCliente))).map(x => x.id);
+  if (!ids.length) { alert("No hay ninguno nuevo por marcar."); return; }
+  if (!confirm(`¿Marcar como vistos ${ids.length} reporte(s) nuevos${fCliente ? " (solo los del cliente filtrado)" : ""}?`)) return;
+  const { data: { user } } = await supabaseClient.auth.getUser();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { error } = await supabaseClient.from(tabla).update({ estado: "Vista", atendido_por: user.email, atendido_en: new Date().toISOString() }).in("id", ids.slice(i, i + 100));
+    if (error) { alert("No se pudieron marcar: " + error.message); break; }
+  }
+  await recargar();
+  renderResumen();
+}
+document.getElementById("btn-todos-vistos-cambios").addEventListener("click", () => marcarTodosVistos("cambios_cliente", cambiosData, "filtro-cambios-cliente", cargarCambios));
+document.getElementById("btn-todas-vistas-fallas").addEventListener("click", () => marcarTodosVistos("alertas_cliente", fallasData, "filtro-fallas-cliente", cargarFallas));
+
 ["filtro-cambios-cliente", "filtro-cambios-estado"].forEach(id => {
   document.getElementById(id).addEventListener("input", renderCambios);
 });
@@ -200,6 +217,7 @@ const CAMBIO_PLATAFORMA = {
   "Lector Electrónico": { clave: "reader", col: "serie_lector", sigla: "LE" },
   "Cierre Electrónico": { clave: "lock", col: "serie_cierre", sigla: "CE" }
 };
+const serialSospechoso = c => [c.serial_anterior, c.serial_nuevo].some(s => s && !/^BA\d{7}$/i.test(String(s).replace(/\s+/g, "")));
 function puedeAplicarEnPlataforma(c) {
   return !!CAMBIO_PLATAFORMA[c.tipo_componente] && !!(c.serial_nuevo || "").trim() && c.estado !== "Aplicado en equipos";
 }

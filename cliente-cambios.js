@@ -8,7 +8,7 @@ let cambiosPropios = [];
 
 const ICONOS_ESTADO_CLIENTE = {
   "Nueva": "🆕 Nueva",
-  "Vista": "👀 Vista",
+  "Vista": "Vista",
   "Atendida": "✅ Atendida",
   "Aplicado en equipos": "✅ Aplicado en equipos"
 };
@@ -28,6 +28,11 @@ async function traerTodasLasFilas(tabla, columnas, aplicarFiltro) {
   }
   return todas;
 }
+
+// Por ahora el cliente solo registra baterías: serial = BA + 7 números (ej. BA2400203). El módulo empieza por MC.
+const SERIAL_VALIDO = /^BA\d{7}$/;
+const MC_VALIDO = /^MC\d+$/;
+const limpiarSerial = v => String(v || "").replace(/\s+/g, "").toUpperCase();
 
 function mostrarMensaje(el, texto, esError) {
   el.textContent = texto;
@@ -97,8 +102,8 @@ async function cargarCambiosPropios() {
 document.getElementById("cambio-btn").addEventListener("click", async () => {
   const mc = document.getElementById("cambio-mc").value.trim().toUpperCase();
   const tipo = "Batería"; // de momento el cliente solo registra cambios de baterías
-  const serialAnterior = document.getElementById("cambio-serial-anterior").value.trim();
-  const serialNuevo = document.getElementById("cambio-serial-nuevo").value.trim();
+  const serialAnterior = limpiarSerial(document.getElementById("cambio-serial-anterior").value);
+  const serialNuevo = limpiarSerial(document.getElementById("cambio-serial-nuevo").value);
   const descripcion = document.getElementById("cambio-descripcion").value.trim();
   const idContenedor = document.getElementById("cambio-contenedor").value.trim();
   const msg = document.getElementById("cambio-msg");
@@ -107,9 +112,19 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
     mostrarMensaje(msg, "⚠️ Escribe, elige o escanea el módulo (MC).", true);
     return;
   }
+  if (!MC_VALIDO.test(mc)) {
+    mostrarMensaje(msg, "⚠️ El módulo debe empezar por MC (por ejemplo MC2401041).", true);
+    return;
+  }
   if (!equiposCliente.some(eq => eq.m_control === mc)) {
     mostrarMensaje(msg, "⚠️ Ese MC no aparece entre tus equipos. Revisa que esté bien escrito.", true);
     return;
+  }
+  for (const [valor, nombre] of [[serialAnterior, "retirado"], [serialNuevo, "nuevo"]]) {
+    if (valor && !SERIAL_VALIDO.test(valor)) {
+      mostrarMensaje(msg, `⚠️ El serial del componente ${nombre} («${valor}») no es válido. Debe ser BA seguido de 7 números (por ejemplo BA2400203). Revisa que esté completo o escanéalo con la cámara.`, true);
+      return;
+    }
   }
   if (!serialAnterior && !serialNuevo && !descripcion) {
     mostrarMensaje(msg, "⚠️ Cuéntanos al menos algo: un serial o una descripción del cambio.", true);
@@ -187,6 +202,11 @@ function iniciarScannerCliente(idDestino) {
     alert("No se pudo acceder a la cámara. Permite el acceso a la cámara en el navegador y vuelve a intentarlo.\n\n" + err);
   });
 }
+
+["cambio-serial-anterior", "cambio-serial-nuevo"].forEach(id => {   // al salir del campo se limpia: sin espacios y en mayúsculas
+  const el = document.getElementById(id);
+  el.addEventListener("blur", () => { el.value = limpiarSerial(el.value); });
+});
 
 document.querySelectorAll(".btn-scan[data-destino]").forEach(btn =>
   btn.addEventListener("click", () => iniciarScannerCliente(btn.dataset.destino)));
