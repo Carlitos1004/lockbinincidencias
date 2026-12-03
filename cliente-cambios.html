@@ -26,14 +26,23 @@
   <a href="cliente.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver al panel</a>
 
   <div class="agregar-equipo-box" style="margin-top:20px;">
-    <label class="cambio-etiqueta">Escribe, elige o escanea el módulo (MC)</label>
     <div class="materiales-controles">
-      <span class="campo-scan"><input type="text" id="cambio-mc" list="datalist-equipos-cliente" placeholder="MC..."><button type="button" class="btn-scan" data-destino="cambio-mc" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
-      <datalist id="datalist-equipos-cliente"></datalist>
+      <div class="cambio-col">
+        <span class="cambio-sub">Escribe, elige o escanea el módulo (MC)</span>
+        <span class="campo-scan"><input type="text" id="cambio-mc" list="datalist-equipos-cliente" placeholder="MC..."><button type="button" class="btn-scan" data-destino="cambio-mc" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
+        <datalist id="datalist-equipos-cliente"></datalist>
+      </div>
+      <div class="cambio-col">
+        <span class="cambio-sub">Id Contenedor (opcional): número o placa del contenedor</span>
+        <span class="campo-scan"><input type="text" id="cambio-contenedor" placeholder="Escríbelo o léelo con la cámara"><button type="button" class="btn-scan" id="ocr-btn" title="Leer el texto con la cámara" aria-label="Leer el texto con la cámara">🔠</button></span>
+        <input type="file" id="ocr-archivo" accept="image/*" capture="environment" hidden>
+      </div>
     </div>
-    <label class="cambio-etiqueta" for="cambio-contenedor">Id Contenedor <small>(opcional)</small></label>
-    <div class="materiales-controles">
-      <input type="text" id="cambio-contenedor" placeholder="Número o identificador del contenedor (si lo conoces)">
+    <div id="ocr-zona" class="qr-zona" hidden>
+      <p id="ocr-estado" style="margin:0 0 8px;"></p>
+      <div id="ocr-candidatos" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
+      <img id="ocr-vista" alt="Foto leída" hidden style="max-width:220px;border-radius:8px;display:block;margin-bottom:8px;">
+      <button type="button" id="ocr-cerrar" class="btn-secundario btn-compacto">Cerrar</button>
     </div>
 
     <label class="cambio-etiqueta">Registra los números de serie de la batería retirada y de la nueva</label>
@@ -72,6 +81,7 @@
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="cliente-exportar.js"></script>
 <script src="cliente-cambios.js"></script>
+<script src="cliente-ocr.js"></script>
 
 <footer class="footer-fv">
   <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="footer-fv-logo">

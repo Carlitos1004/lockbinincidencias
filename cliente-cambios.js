@@ -188,7 +188,7 @@ function iniciarScannerCliente(idDestino) {
   });
 }
 
-document.querySelectorAll(".btn-scan").forEach(btn =>
+document.querySelectorAll(".btn-scan[data-destino]").forEach(btn =>
   btn.addEventListener("click", () => iniciarScannerCliente(btn.dataset.destino)));
 document.getElementById("scan-cancelar").addEventListener("click", detenerScannerCliente);
 
