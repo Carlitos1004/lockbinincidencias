@@ -33,14 +33,18 @@
       <input type="text" id="falla-mc" list="datalist-equipos-cliente" placeholder="Escribe o elige el módulo (MC)...">
       <datalist id="datalist-equipos-cliente"></datalist>
     </div>
+    <div class="materiales-controles">
+      <input type="text" id="falla-contenedor" placeholder="Id Contenedor (opcional)">
+    </div>
     <textarea id="falla-mensaje" rows="3" placeholder="Describe la falla: qué pasa, desde cuándo, etc."></textarea>
     <button id="falla-btn" class="btn-primario" style="margin-top:8px;">Enviar reporte de falla</button>
     <p id="falla-msg" class="resultado-msg" hidden></p>
   </div>
 
-  <table class="tabla-revision" id="tabla-alertas-cliente" style="margin-top:16px;">
-    <thead><tr><th>Fecha</th><th>Módulo</th><th>Mensaje</th><th>Estado</th></tr></thead>
-    <tbody id="alertas-cliente-tbody"><tr><td colspan="4">Cargando...</td></tr></tbody>
+  <div style="margin-top:16px;"><button type="button" id="falla-exportar" class="btn-secundario">⬇️ Descargar todas mis fallas (Excel)</button></div>
+  <table class="tabla-revision" id="tabla-alertas-cliente" style="margin-top:12px;">
+    <thead><tr><th>Fecha</th><th>Módulo</th><th>Id Contenedor</th><th>Mensaje</th><th>Estado</th></tr></thead>
+    <tbody id="alertas-cliente-tbody"><tr><td colspan="5">Cargando...</td></tr></tbody>
   </table>
 </div>
 
@@ -48,6 +52,7 @@
 <script src="config.js"></script>
 <script>const ROL_ESPERADO = "cliente";</script>
 <script src="sesion.js"></script>
+<script src="cliente-exportar.js"></script>
 <script src="cliente-fallas.js"></script>
 
 <footer class="footer-fv">

@@ -71,7 +71,7 @@ function renderFallas() {
     <tr class="${f.estado === 'Nueva' ? 'fila-alerta' : ''}">
       <td>${new Date(f.fecha).toLocaleDateString("es-ES")}</td>
       <td>${f.cliente || "—"}</td>
-      <td>${f.m_control}</td>
+      <td>${f.m_control}${f.id_contenedor ? `<br><small>Cont.: ${f.id_contenedor}</small>` : ""}</td>
       <td>${f.mensaje}</td>
       <td>${f.estado}</td>
       <td><div class="acciones-fila">
@@ -150,7 +150,7 @@ function renderCambios() {
     <tr class="${c.estado === 'Nueva' ? 'fila-alerta' : ''}">
       <td>${new Date(c.fecha).toLocaleDateString("es-ES")}</td>
       <td>${c.cliente || "—"}</td>
-      <td>${c.m_control}</td>
+      <td>${c.m_control}${c.id_contenedor ? `<br><small>Cont.: ${c.id_contenedor}</small>` : ""}</td>
       <td>${c.tipo_componente || "—"}</td>
       <td>${c.serial_anterior || "—"} → ${c.serial_nuevo || "—"}</td>
       <td>${c.descripcion || "—"}</td>

@@ -4,6 +4,7 @@
 
 let equiposCliente = [];
 let nombreClienteActual = null;
+let fallasPropias = [];
 
 const ICONOS_ESTADO_CLIENTE = {
   "Nueva": "🆕 Nueva",
@@ -33,11 +34,12 @@ function mostrarMensaje(el, texto, esError) {
   el.hidden = false;
 }
 
-// Solo los equipos con Estado de Montaje = Instalado (no Pendiente ni Revisión).
+// Equipos que el cliente puede anotar: instalados y también pendientes de instalar.
 function esInstalado(eq) {
   const e = String(eq.estado_montaje || "").toLowerCase();
-  return e.includes("instala") && !e.includes("pendien");
+  return e.includes("instala") || e.includes("pendien");
 }
+const etiquetaMc = eq => eq.m_control + (eq.fraccion ? " — " + eq.fraccion : "") + (String(eq.estado_montaje || "").toLowerCase().includes("pendien") ? " (pendiente de instalar)" : "");
 
 async function iniciar() {
   const { data: { user } } = await supabaseClient.auth.getUser();
@@ -52,7 +54,7 @@ async function iniciar() {
     const todos = await traerTodasLasFilas("equipos", "m_control, fraccion, estado_montaje", (q) => q.order("m_control"));
     equiposCliente = todos.filter(esInstalado);
     document.getElementById("datalist-equipos-cliente").innerHTML = equiposCliente
-      .map(eq => `<option value="${eq.m_control}">${eq.fraccion ? eq.m_control + " — " + eq.fraccion : ""}</option>`)
+      .map(eq => `<option value="${eq.m_control}">${etiquetaMc(eq)}</option>`)
       .join("");
   } catch (err) {
     console.error(err);
@@ -69,18 +71,20 @@ async function cargarAlertasPropias() {
     .order("fecha", { ascending: false });
 
   if (error) {
-    tbody.innerHTML = `<tr><td colspan="4">Error: ${error.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5">Error: ${error.message}</td></tr>`;
     return;
   }
   if (!data || data.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4">Todavía no has reportado ninguna falla.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5">Todavía no has reportado ninguna falla.</td></tr>`;
     return;
   }
 
+  fallasPropias = data;
   tbody.innerHTML = data.map(a => `
     <tr>
       <td>${new Date(a.fecha).toLocaleDateString("es-ES")}</td>
       <td>${a.m_control}</td>
+      <td>${a.id_contenedor || "—"}</td>
       <td>${a.mensaje}</td>
       <td>${ICONOS_ESTADO_CLIENTE[a.estado] || a.estado}</td>
     </tr>
@@ -90,6 +94,7 @@ async function cargarAlertasPropias() {
 document.getElementById("falla-btn").addEventListener("click", async () => {
   const mc = document.getElementById("falla-mc").value.trim().toUpperCase();
   const mensaje = document.getElementById("falla-mensaje").value.trim();
+  const idContenedor = document.getElementById("falla-contenedor").value.trim();
   const msg = document.getElementById("falla-msg");
 
   if (!mc || !mensaje) {
@@ -108,7 +113,8 @@ document.getElementById("falla-btn").addEventListener("click", async () => {
   const { error } = await supabaseClient.from("alertas_cliente").insert({
     cliente: nombreClienteActual,
     m_control: mc,
-    mensaje: mensaje
+    mensaje: mensaje,
+    ...(idContenedor ? { id_contenedor: idContenedor } : {})
   });
 
   btn.disabled = false;
@@ -121,8 +127,16 @@ document.getElementById("falla-btn").addEventListener("click", async () => {
 
   mostrarMensaje(msg, "✅ Falla reportada. La revisaremos pronto.", false);
   document.getElementById("falla-mc").value = "";
+  document.getElementById("falla-contenedor").value = "";
   document.getElementById("falla-mensaje").value = "";
   cargarAlertasPropias();
+});
+
+document.getElementById("falla-exportar").addEventListener("click", () => {
+  if (!fallasPropias.length) { alert("Todavía no hay fallas registradas para descargar."); return; }
+  descargarCsv("fallas_reportadas",
+    ["Fecha", "Módulo (MC)", "Id Contenedor", "Mensaje", "Estado"],
+    fallasPropias.map(a => [new Date(a.fecha).toLocaleDateString("es-ES"), a.m_control, a.id_contenedor || "", a.mensaje || "", a.estado]));
 });
 
 iniciar();

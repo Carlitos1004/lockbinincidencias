@@ -4,6 +4,7 @@
 
 let equiposCliente = [];
 let nombreClienteActual = null;
+let cambiosPropios = [];
 
 const ICONOS_ESTADO_CLIENTE = {
   "Nueva": "🆕 Nueva",
@@ -34,11 +35,12 @@ function mostrarMensaje(el, texto, esError) {
   el.hidden = false;
 }
 
-// Solo los equipos con Estado de Montaje = Instalado (no Pendiente ni Revisión).
+// Equipos que el cliente puede anotar: instalados y también pendientes de instalar.
 function esInstalado(eq) {
   const e = String(eq.estado_montaje || "").toLowerCase();
-  return e.includes("instala") && !e.includes("pendien");
+  return e.includes("instala") || e.includes("pendien");
 }
+const etiquetaMc = eq => eq.m_control + (eq.fraccion ? " — " + eq.fraccion : "") + (String(eq.estado_montaje || "").toLowerCase().includes("pendien") ? " (pendiente de instalar)" : "");
 
 async function iniciar() {
   const { data: { user } } = await supabaseClient.auth.getUser();
@@ -53,7 +55,7 @@ async function iniciar() {
     const todos = await traerTodasLasFilas("equipos", "m_control, fraccion, estado_montaje", (q) => q.order("m_control"));
     equiposCliente = todos.filter(esInstalado);
     document.getElementById("datalist-equipos-cliente").innerHTML = equiposCliente
-      .map(eq => `<option value="${eq.m_control}">${eq.fraccion ? eq.m_control + " — " + eq.fraccion : ""}</option>`)
+      .map(eq => `<option value="${eq.m_control}">${etiquetaMc(eq)}</option>`)
       .join("");
   } catch (err) {
     console.error(err);
@@ -70,18 +72,20 @@ async function cargarCambiosPropios() {
     .order("fecha", { ascending: false });
 
   if (error) {
-    tbody.innerHTML = `<tr><td colspan="6">Error: ${error.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7">Error: ${error.message}</td></tr>`;
     return;
   }
   if (!data || data.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6">Todavía no has reportado ningún cambio.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7">Todavía no has reportado ningún cambio.</td></tr>`;
     return;
   }
 
+  cambiosPropios = data;
   tbody.innerHTML = data.map(c => `
     <tr>
       <td>${new Date(c.fecha).toLocaleDateString("es-ES")}</td>
       <td>${c.m_control}</td>
+      <td>${c.id_contenedor || "—"}</td>
       <td>${c.tipo_componente || "—"}</td>
       <td>${c.serial_anterior || "—"} → ${c.serial_nuevo || "—"}</td>
       <td>${c.descripcion || "—"}</td>
@@ -96,6 +100,7 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
   const serialAnterior = document.getElementById("cambio-serial-anterior").value.trim();
   const serialNuevo = document.getElementById("cambio-serial-nuevo").value.trim();
   const descripcion = document.getElementById("cambio-descripcion").value.trim();
+  const idContenedor = document.getElementById("cambio-contenedor").value.trim();
   const msg = document.getElementById("cambio-msg");
 
   if (!mc) {
@@ -121,7 +126,8 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
     tipo_componente: tipo,
     serial_anterior: serialAnterior || null,
     serial_nuevo: serialNuevo || null,
-    descripcion: descripcion || null
+    descripcion: descripcion || null,
+    ...(idContenedor ? { id_contenedor: idContenedor } : {})
   });
 
   btn.disabled = false;
@@ -134,6 +140,7 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
 
   mostrarMensaje(msg, "✅ Cambio reportado. Lo revisaremos y actualizaremos el sistema.", false);
   document.getElementById("cambio-mc").value = "";
+  document.getElementById("cambio-contenedor").value = "";
   document.getElementById("cambio-serial-anterior").value = "";
   document.getElementById("cambio-serial-nuevo").value = "";
   document.getElementById("cambio-descripcion").value = "";
@@ -184,5 +191,12 @@ function iniciarScannerCliente(idDestino) {
 document.querySelectorAll(".btn-scan").forEach(btn =>
   btn.addEventListener("click", () => iniciarScannerCliente(btn.dataset.destino)));
 document.getElementById("scan-cancelar").addEventListener("click", detenerScannerCliente);
+
+document.getElementById("cambio-exportar").addEventListener("click", () => {
+  if (!cambiosPropios.length) { alert("Todavía no hay cambios registrados para descargar."); return; }
+  descargarCsv("cambios_de_componentes",
+    ["Fecha", "Módulo (MC)", "Id Contenedor", "Componente", "Serial anterior", "Serial nuevo", "Descripción", "Estado"],
+    cambiosPropios.map(c => [new Date(c.fecha).toLocaleDateString("es-ES"), c.m_control, c.id_contenedor || "", c.tipo_componente || "", c.serial_anterior || "", c.serial_nuevo || "", c.descripcion || "", c.estado]));
+});
 
 iniciar();

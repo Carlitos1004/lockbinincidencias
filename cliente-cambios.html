@@ -31,6 +31,10 @@
       <span class="campo-scan"><input type="text" id="cambio-mc" list="datalist-equipos-cliente" placeholder="MC..."><button type="button" class="btn-scan" data-destino="cambio-mc" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
       <datalist id="datalist-equipos-cliente"></datalist>
     </div>
+    <label class="cambio-etiqueta" for="cambio-contenedor">Id Contenedor <small>(opcional)</small></label>
+    <div class="materiales-controles">
+      <input type="text" id="cambio-contenedor" placeholder="Número o identificador del contenedor (si lo conoces)">
+    </div>
 
     <label class="cambio-etiqueta">Registra los números de serie de la batería retirada y de la nueva</label>
     <div class="materiales-controles">
@@ -54,9 +58,10 @@
     <p id="cambio-msg" class="resultado-msg" hidden></p>
   </div>
 
-  <table class="tabla-revision" id="tabla-cambios-cliente" style="margin-top:16px;">
-    <thead><tr><th>Fecha</th><th>Módulo</th><th>Componente</th><th>Serial anterior → nuevo</th><th>Descripción</th><th>Estado</th></tr></thead>
-    <tbody id="cambios-cliente-tbody"><tr><td colspan="6">Cargando...</td></tr></tbody>
+  <div style="margin-top:16px;"><button type="button" id="cambio-exportar" class="btn-secundario">⬇️ Descargar todo mis cambios (Excel)</button></div>
+  <table class="tabla-revision" id="tabla-cambios-cliente" style="margin-top:12px;">
+    <thead><tr><th>Fecha</th><th>Módulo</th><th>Id Contenedor</th><th>Componente</th><th>Serial anterior → nuevo</th><th>Descripción</th><th>Estado</th></tr></thead>
+    <tbody id="cambios-cliente-tbody"><tr><td colspan="7">Cargando...</td></tr></tbody>
   </table>
 </div>
 
@@ -65,6 +70,7 @@
 <script>const ROL_ESPERADO = "cliente";</script>
 <script src="sesion.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="cliente-exportar.js"></script>
 <script src="cliente-cambios.js"></script>
 
 <footer class="footer-fv">
