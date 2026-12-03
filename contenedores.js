@@ -424,8 +424,8 @@ async function cargarPropuestas() {
     <td><strong>${esc(p.propuesto)}</strong></td>
     <td>${p.aviso ? `<span style="color:${p.tipo === "igual" ? "#2e7d32" : "#c0392b"};font-weight:600;">${esc(p.aviso)}</span>` : ""}</td>
     <td><div class="acciones-fila">
-      ${p.tipo === "choque" ? "" : `<button type="button" class="btn-prop-aceptar" data-i="${i}">${p.tipo === "igual" ? "Marcar resuelta" : "Aceptar"}</button>`}
-      <button type="button" class="sec btn-prop-descartar" data-i="${i}">Descartar</button>
+      ${p.tipo === "choque" ? "" : `<button type="button" class="btn-primario btn-compacto btn-prop-aceptar" data-i="${i}">${p.tipo === "igual" ? "Marcar resuelta" : "Aceptar"}</button>`}
+      <button type="button" class="btn-secundario btn-compacto btn-prop-descartar" data-i="${i}">Descartar</button>
     </div></td></tr>`).join("");
   tbody.querySelectorAll(".btn-prop-aceptar").forEach(b => b.addEventListener("click", () => resolverPropuesta(propuestas[parseInt(b.dataset.i, 10)], true)));
   tbody.querySelectorAll(".btn-prop-descartar").forEach(b => b.addEventListener("click", () => resolverPropuesta(propuestas[parseInt(b.dataset.i, 10)], false)));
