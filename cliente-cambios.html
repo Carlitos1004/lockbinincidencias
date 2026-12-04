@@ -11,6 +11,21 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<style>
+.cambio-opciones { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
+.cambio-opcion { background: #fff; border: 1.5px solid var(--gris-200, #d5ddd6); border-radius: 14px; overflow: hidden; }
+.cambio-opcion.abierta { border-color: var(--verde-medio, #4c8c2b); }
+.cambio-opcion-cab { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 18px; background: none; border: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.cambio-opcion-cab:hover { background: #f4f8f2; }
+.cambio-opcion-icono { font-size: 1.9rem; line-height: 1; }
+.cambio-opcion-texto { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.cambio-opcion-texto strong { font-size: 1.05rem; }
+.cambio-opcion-texto small { color: var(--gris-700, #555); font-size: .85rem; }
+.cambio-opcion-flecha { font-size: 1.2rem; transition: transform .2s; }
+.cambio-opcion.abierta .cambio-opcion-flecha { transform: rotate(180deg); }
+.cambio-opcion-cuerpo { padding: 4px 18px 18px; border-top: 1px solid var(--gris-200, #e3e8e4); }
+.cambio-opcion-cuerpo .agregar-equipo-box { border: 0; box-shadow: none; padding: 12px 0 0; background: none; }
+</style>
 </head>
 <body>
 
@@ -25,11 +40,27 @@
 <div class="panel-body panel-body-ancho">
   <a href="cliente.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver al panel</a>
 
-  <div class="agregar-equipo-box" style="margin-top:20px;">
-    <div class="tabs-vista" style="margin-bottom:12px;">
-      <button type="button" id="modo-bateria" class="tab-vista-btn tab-vista-activa">🔋 Cambio de batería</button>
-      <button type="button" id="modo-contenedor" class="tab-vista-btn">📦 Solo asociar contenedor</button>
+  <div class="cambio-opciones">
+    <div class="cambio-opcion" id="opcion-bateria">
+      <button type="button" class="cambio-opcion-cab" id="cab-bateria">
+        <span class="cambio-opcion-icono">🔋</span>
+        <span class="cambio-opcion-texto"><strong>Cambio de batería</strong><small>Registra la batería retirada y la nueva</small></span>
+        <span class="cambio-opcion-flecha">▾</span>
+      </button>
+      <div class="cambio-opcion-cuerpo" id="cuerpo-bateria" hidden></div>
     </div>
+    <div class="cambio-opcion" id="opcion-contenedor">
+      <button type="button" class="cambio-opcion-cab" id="cab-contenedor">
+        <span class="cambio-opcion-icono">📦</span>
+        <span class="cambio-opcion-texto"><strong>Asociar contenedor</strong><small>Indica a qué contenedor pertenece un módulo (MC)</small></span>
+        <span class="cambio-opcion-flecha">▾</span>
+      </button>
+      <div class="cambio-opcion-cuerpo" id="cuerpo-contenedor" hidden></div>
+    </div>
+  </div>
+
+  <div id="cambio-parking" hidden>
+  <div class="agregar-equipo-box" id="cambio-form" style="margin:0;">
     <div class="materiales-controles">
       <div class="cambio-col">
         <span class="cambio-sub">Escribe, elige o escanea el módulo (MC)</span>
@@ -73,6 +104,8 @@
     </div>
     <button id="cambio-btn" class="btn-primario" style="margin-top:8px;">Enviar cambio</button>
     <p id="cambio-msg" class="resultado-msg" hidden></p>
+  </div>
+
   </div>
 
   <div style="margin-top:16px;"><button type="button" id="cambio-exportar" class="btn-secundario">⬇️ Descargar todo mis cambios (Excel)</button></div>

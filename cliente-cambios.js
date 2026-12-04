@@ -7,18 +7,29 @@ let nombreClienteActual = null;
 let cambiosPropios = [];
 let modoContenedor = false;   // false = cambio de batería · true = solo asociar contenedor (MC + Id Contenedor)
 
-function ponerModo(contenedor) {
-  modoContenedor = contenedor;
-  document.getElementById("modo-bateria").classList.toggle("tab-vista-activa", !contenedor);
-  document.getElementById("modo-contenedor").classList.toggle("tab-vista-activa", contenedor);
-  document.getElementById("bloque-seriales").hidden = contenedor;
-  document.getElementById("bloque-comentarios").hidden = contenedor;
-  document.getElementById("cont-sub").textContent = contenedor ? "Id Contenedor (obligatorio): número o placa del contenedor" : "Id Contenedor (opcional): número o placa del contenedor";
-  document.getElementById("cambio-btn").textContent = contenedor ? "Enviar contenedor" : "Enviar cambio";
+// Dos opciones desplegables: al abrir una, el formulario se muestra dentro de ella con los campos que necesita.
+// modo: "bateria" | "contenedor" | null (todo cerrado)
+function abrirOpcion(modo) {
+  modoContenedor = modo === "contenedor";
+  ["bateria", "contenedor"].forEach(m => {
+    const abierta = m === modo;
+    document.getElementById("opcion-" + m).classList.toggle("abierta", abierta);
+    document.getElementById("cuerpo-" + m).hidden = !abierta;
+  });
+  const form = document.getElementById("cambio-form");
+  if (!modo) { document.getElementById("cambio-parking").appendChild(form); return; }
+  document.getElementById("cuerpo-" + modo).appendChild(form);
+  document.getElementById("bloque-seriales").hidden = modoContenedor;
+  document.getElementById("bloque-comentarios").hidden = modoContenedor;
+  document.getElementById("cont-sub").textContent = modoContenedor ? "Id Contenedor (obligatorio): número o placa del contenedor" : "Id Contenedor (opcional): número o placa del contenedor";
+  document.getElementById("cambio-btn").textContent = modoContenedor ? "Enviar contenedor" : "Enviar cambio";
   document.getElementById("cambio-msg").hidden = true;
 }
-document.getElementById("modo-bateria").addEventListener("click", () => ponerModo(false));
-document.getElementById("modo-contenedor").addEventListener("click", () => ponerModo(true));
+let opcionAbierta = null;
+["bateria", "contenedor"].forEach(m => document.getElementById("cab-" + m).addEventListener("click", () => {
+  opcionAbierta = opcionAbierta === m ? null : m;   // pulsar la abierta la cierra
+  abrirOpcion(opcionAbierta);
+}));
 
 const ICONOS_ESTADO_CLIENTE = {
   "Nueva": "🆕 Nueva",
