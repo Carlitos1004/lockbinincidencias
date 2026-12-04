@@ -467,14 +467,22 @@ async function resolverPropuesta(p, aceptar, sinPreguntar) {
 
 document.getElementById("prop-aceptar-todos").addEventListener("click", async () => {
   const lista = propuestas.filter(p => !p.aviso || p.tipo === "igual");
-  if (!confirm(`¿Aceptar ${lista.length} propuestas sin aviso?`)) return;
-  let ok = 0;
-  const hechas = new Set();
+  const contenedores = new Set(lista.map(p => p.cid)).size;
+  if (!confirm(`¿Aceptar ${lista.length} propuestas sin aviso? (afectan a ${contenedores} contenedores; si un mismo contenedor tiene la misma propuesta repetida, se marcan todas)`)) return;
+  let ok = 0, dejadas = 0;
+  const hechas = new Map();   // contenedor -> número que ya se le aplicó en esta pasada
+  const botonTodos = document.getElementById("prop-aceptar-todos"); botonTodos.disabled = true;
+  let hecho = 0;
   for (const p of lista) {
-    // dos propuestas distintas para el mismo contenedor: solo la más reciente se aplica, la otra queda para revisar
-    if (p.tipo !== "igual" && hechas.has(p.cid)) continue;
-    if (await resolverPropuesta(p, true, true)) { ok++; if (p.tipo !== "igual") hechas.add(p.cid); }
+    msgProp(`⏳ Aceptando ${++hecho} de ${lista.length}…`);
+    if (p.tipo !== "igual" && hechas.has(p.cid)) {
+      if (hechas.get(p.cid) === p.propuesto) { if (await resolverPropuesta({ ...p, tipo: "igual" }, true, true)) ok++; }   // la misma propuesta repetida: solo se marca resuelta
+      else dejadas++;                                                                                                    // otro número distinto para el mismo contenedor: queda para revisar
+      continue;
+    }
+    if (await resolverPropuesta(p, true, true)) { ok++; if (p.tipo !== "igual") hechas.set(p.cid, p.propuesto); }
   }
-  msgProp(`✅ ${ok} propuestas aceptadas.`);
+  msgProp(`✅ ${ok} propuestas aceptadas.` + (dejadas ? ` ${dejadas} quedan pendientes: proponen un número distinto para un contenedor que ya recibió otro. Revísalas una por una.` : ""));
+  botonTodos.disabled = false;
   await pintarLista(); await cargarPropuestas();
 });
