@@ -15,7 +15,7 @@
     if (window.Tesseract) return res();
     const s = document.createElement("script");
     s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-    s.onload = res; s.onerror = () => rej(new Error("No se pudo cargar el lector de texto. Revisa tu conexión."));
+    s.onload = res; s.onerror = () => rej(new Error(t("ocr.noLib")));
     document.head.appendChild(s);
   });
 
@@ -43,7 +43,7 @@
   btn.addEventListener("click", () => { archivo.value = ""; archivo.click(); });
   archivo.addEventListener("change", async () => {
     const f = archivo.files && archivo.files[0]; if (!f) return;
-    zona.hidden = false; fichas.innerHTML = ""; estado.textContent = "⏳ Leyendo el texto… (la primera vez tarda un poco más)";
+    zona.hidden = false; fichas.innerHTML = ""; estado.textContent = t("ocr.leyendo");
     try {
       await cargarLibreria();
       const lienzo = await prepararImagen(f);
@@ -57,11 +57,11 @@
       (data.lines || []).forEach(l => add(l.text, l.confidence));
       (data.words || []).forEach(w => add(w.text, w.confidence));
       cand.sort((a, b) => b.conf - a.conf);
-      if (!cand.length) { estado.textContent = "No se pudo leer ningún texto. Prueba otra foto (más cerca, con buena luz y sin reflejos) o escríbelo a mano."; return; }
-      estado.textContent = "Toca el texto correcto (o escríbelo a mano si no aparece):";
+      if (!cand.length) { estado.textContent = t("ocr.nada"); return; }
+      estado.textContent = t("ocr.toca");
       fichas.innerHTML = cand.slice(0, 8).map(c => `<button type="button" class="btn-secundario btn-compacto ocr-ficha" data-t="${c.t}">${c.t}</button>`).join(" ");
     } catch (e) {
-      estado.textContent = "❌ " + (e.message || e) + " Puedes escribir el número a mano.";
+      estado.textContent = "❌ " + (e.message || e) + t("ocr.errorFin");
     }
   });
   fichas.addEventListener("click", e => {

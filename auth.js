@@ -19,7 +19,7 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   ocultarError();
   loginBtn.disabled = true;
-  loginBtn.textContent = "Entrando...";
+  loginBtn.textContent = t("login.entrando");
 
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
@@ -27,9 +27,9 @@ form.addEventListener("submit", async (e) => {
   const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
 
   if (error) {
-    mostrarError("Correo o contraseña incorrectos.");
+    mostrarError(t("login.err.cred"));
     loginBtn.disabled = false;
-    loginBtn.textContent = "Entrar";
+    loginBtn.textContent = t("login.entrar");
     return;
   }
 
@@ -44,9 +44,9 @@ async function redirigirSegunRol(userId) {
     .single();
 
   if (error || !perfil) {
-    mostrarError("Tu cuenta no tiene un rol asignado todavía. Contacta al administrador.");
+    mostrarError(t("login.err.rol"));
     loginBtn.disabled = false;
-    loginBtn.textContent = "Entrar";
+    loginBtn.textContent = t("login.entrar");
     return;
   }
 
@@ -60,9 +60,9 @@ async function redirigirSegunRol(userId) {
   } else if (perfil.rol === "cliente") {
     window.location.href = "cliente.html";
   } else {
-    mostrarError("Rol desconocido: " + perfil.rol);
+    mostrarError(t("login.err.rolDesc", { rol: perfil.rol }));
     loginBtn.disabled = false;
-    loginBtn.textContent = "Entrar";
+    loginBtn.textContent = t("login.entrar");
   }
 }
 

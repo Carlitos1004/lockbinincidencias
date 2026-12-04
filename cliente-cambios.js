@@ -5,6 +5,7 @@
 let equiposCliente = [];
 let nombreClienteActual = null;
 let cambiosPropios = [];
+let cambiosCargados = false;
 let modoContenedor = false;   // false = cambio de batería · true = solo asociar contenedor (MC + Id Contenedor)
 
 // Dos opciones desplegables: al abrir una, el formulario se muestra dentro de ella con los campos que necesita.
@@ -21,8 +22,8 @@ function abrirOpcion(modo) {
   document.getElementById("cuerpo-" + modo).appendChild(form);
   document.getElementById("bloque-seriales").hidden = modoContenedor;
   document.getElementById("bloque-comentarios").hidden = modoContenedor;
-  document.getElementById("cont-sub").textContent = modoContenedor ? "Id Contenedor (obligatorio): número o placa del contenedor" : "Id Contenedor (opcional): número o placa del contenedor";
-  document.getElementById("cambio-btn").textContent = modoContenedor ? "Enviar contenedor" : "Enviar cambio";
+  document.getElementById("cont-sub").textContent = t(modoContenedor ? "cam.cont.obl" : "cam.cont.opc");
+  document.getElementById("cambio-btn").textContent = t(modoContenedor ? "cam.enviar.con" : "cam.enviar.bat");
   document.getElementById("cambio-msg").hidden = true;
 }
 let opcionAbierta = null;
@@ -31,12 +32,8 @@ let opcionAbierta = null;
   abrirOpcion(opcionAbierta);
 }));
 
-const ICONOS_ESTADO_CLIENTE = {
-  "Nueva": "🆕 Nueva",
-  "Vista": "Vista",
-  "Atendida": "✅ Atendida",
-  "Aplicado en equipos": "✅ Aplicado en equipos"
-};
+const textoEstado = e => { const c = "cam.estado." + e; const v = t(c); return v === c ? e : v; };
+const textoTipo = tp => { if (!tp) return "—"; const c = "cam.tipo." + tp; const v = t(c); return v === c ? tp : v; };
 
 async function traerTodasLasFilas(tabla, columnas, aplicarFiltro) {
   const TAM_PAGINA = 1000;
@@ -70,7 +67,13 @@ function esInstalado(eq) {
   const e = String(eq.estado_montaje || "").toLowerCase();
   return e.includes("instala") || e.includes("pendien");
 }
-const etiquetaMc = eq => eq.m_control + (eq.fraccion ? " — " + eq.fraccion : "") + (String(eq.estado_montaje || "").toLowerCase().includes("pendien") ? " (pendiente de instalar)" : "");
+const etiquetaMc = eq => eq.m_control + (eq.fraccion ? " — " + eq.fraccion : "") + (String(eq.estado_montaje || "").toLowerCase().includes("pendien") ? t("cam.pendiente") : "");
+
+function pintarDatalist() {
+  document.getElementById("datalist-equipos-cliente").innerHTML = equiposCliente
+    .map(eq => `<option value="${eq.m_control}">${etiquetaMc(eq)}</option>`)
+    .join("");
+}
 
 async function iniciar() {
   const { data: { user } } = await supabaseClient.auth.getUser();
@@ -84,9 +87,7 @@ async function iniciar() {
   try {
     const todos = await traerTodasLasFilas("equipos", "m_control, fraccion, estado_montaje", (q) => q.order("m_control"));
     equiposCliente = todos.filter(esInstalado);
-    document.getElementById("datalist-equipos-cliente").innerHTML = equiposCliente
-      .map(eq => `<option value="${eq.m_control}">${etiquetaMc(eq)}</option>`)
-      .join("");
+    pintarDatalist();
   } catch (err) {
     console.error(err);
   }
@@ -102,27 +103,39 @@ async function cargarCambiosPropios() {
     .order("fecha", { ascending: false });
 
   if (error) {
-    tbody.innerHTML = `<tr><td colspan="7">Error: ${error.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7">${t("cam.error", { msg: error.message })}</td></tr>`;
     return;
   }
-  if (!data || data.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7">Todavía no has reportado ningún cambio.</td></tr>`;
-    return;
-  }
+  cambiosPropios = data || [];
+  cambiosCargados = true;
+  pintarCambios();
+}
 
-  cambiosPropios = data;
-  tbody.innerHTML = data.map(c => `
+function pintarCambios() {
+  const tbody = document.getElementById("cambios-cliente-tbody");
+  if (!cambiosPropios.length) {
+    tbody.innerHTML = `<tr><td colspan="7">${t("cam.vacio")}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = cambiosPropios.map(c => `
     <tr>
-      <td>${new Date(c.fecha).toLocaleDateString("es-ES")}</td>
+      <td>${new Date(c.fecha).toLocaleDateString(localeFechas())}</td>
       <td>${c.m_control}</td>
       <td>${c.id_contenedor || "—"}</td>
-      <td>${c.tipo_componente || "—"}</td>
+      <td>${textoTipo(c.tipo_componente)}</td>
       <td>${c.tipo_componente === "Contenedor" ? "—" : `${c.serial_anterior || "—"} → ${c.serial_nuevo || "—"}`}</td>
       <td>${c.descripcion || "—"}</td>
-      <td>${ICONOS_ESTADO_CLIENTE[c.estado] || c.estado}</td>
+      <td>${textoEstado(c.estado)}</td>
     </tr>
   `).join("");
 }
+
+// Al cambiar de idioma se vuelven a pintar las partes generadas por código
+document.addEventListener("lockbin:idioma", () => {
+  pintarDatalist();
+  if (cambiosCargados) pintarCambios();
+  if (opcionAbierta) abrirOpcion(opcionAbierta);
+});
 
 document.getElementById("cambio-btn").addEventListener("click", async () => {
   const mc = document.getElementById("cambio-mc").value.trim().toUpperCase();
@@ -134,35 +147,35 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
   const msg = document.getElementById("cambio-msg");
 
   if (!mc) {
-    mostrarMensaje(msg, "⚠️ Escribe, elige o escanea el módulo (MC).", true);
+    mostrarMensaje(msg, t("cam.v.mc"), true);
     return;
   }
   if (!MC_VALIDO.test(mc)) {
-    mostrarMensaje(msg, "⚠️ El módulo debe empezar por MC (por ejemplo MC2401041).", true);
+    mostrarMensaje(msg, t("cam.v.mcFormato"), true);
     return;
   }
   if (!equiposCliente.some(eq => eq.m_control === mc)) {
-    mostrarMensaje(msg, "⚠️ Ese MC no aparece entre tus equipos. Revisa que esté bien escrito.", true);
+    mostrarMensaje(msg, t("cam.v.mcNo"), true);
     return;
   }
   for (const [valor, nombre] of [[serialAnterior, "retirado"], [serialNuevo, "nuevo"]]) {
     if (valor && !SERIAL_VALIDO.test(valor)) {
-      mostrarMensaje(msg, `⚠️ El serial del componente ${nombre} («${valor}») no es válido. Debe ser BA seguido de 7 números (por ejemplo BA2400203). Revisa que esté completo o escanéalo con la cámara.`, true);
+      mostrarMensaje(msg, t("cam.v.serial", { cual: t("cam.v.cual." + nombre), valor }), true);
       return;
     }
   }
   if (modoContenedor && !idContenedor) {
-    mostrarMensaje(msg, "⚠️ Escribe el Id Contenedor (número o placa) o léelo con la cámara.", true);
+    mostrarMensaje(msg, t("cam.v.cont"), true);
     return;
   }
   if (!modoContenedor && !serialAnterior && !serialNuevo && !descripcion) {
-    mostrarMensaje(msg, "⚠️ Cuéntanos al menos algo: un serial o una descripción del cambio.", true);
+    mostrarMensaje(msg, t("cam.v.algo"), true);
     return;
   }
 
   const btn = document.getElementById("cambio-btn");
   btn.disabled = true;
-  btn.textContent = "Enviando...";
+  btn.textContent = t("cam.enviando");
 
   const { error } = await supabaseClient.from("cambios_cliente").insert({
     cliente: nombreClienteActual,
@@ -175,14 +188,14 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
   });
 
   btn.disabled = false;
-  btn.textContent = modoContenedor ? "Enviar contenedor" : "Enviar cambio";
+  btn.textContent = t(modoContenedor ? "cam.enviar.con" : "cam.enviar.bat");
 
   if (error) {
     mostrarMensaje(msg, "❌ " + error.message, true);
     return;
   }
 
-  mostrarMensaje(msg, modoContenedor ? "✅ Contenedor registrado. Lo revisaremos y lo asociaremos." : "✅ Cambio reportado. Lo revisaremos y actualizaremos el sistema.", false);
+  mostrarMensaje(msg, t(modoContenedor ? "cam.ok.con" : "cam.ok.bat"), false);
   document.getElementById("cambio-mc").value = "";
   document.getElementById("cambio-contenedor").value = "";
   document.getElementById("cambio-serial-anterior").value = "";
@@ -205,7 +218,7 @@ function detenerScannerCliente() {
 
 function iniciarScannerCliente(idDestino) {
   if (typeof Html5Qrcode === "undefined") {
-    alert("El lector de QR no se pudo cargar. Revisa tu conexión y recarga la página.");
+    alert(t("cam.qr.noLib"));
     return;
   }
   detenerScannerCliente();
@@ -228,7 +241,7 @@ function iniciarScannerCliente(idDestino) {
     () => {} // frames sin QR: normal mientras enfoca
   ).catch(err => {
     detenerScannerCliente();
-    alert("No se pudo acceder a la cámara. Permite el acceso a la cámara en el navegador y vuelve a intentarlo.\n\n" + err);
+    alert(t("cam.qr.noCam") + "\n\n" + err);
   });
 }
 
@@ -242,10 +255,10 @@ document.querySelectorAll(".btn-scan[data-destino]").forEach(btn =>
 document.getElementById("scan-cancelar").addEventListener("click", detenerScannerCliente);
 
 document.getElementById("cambio-exportar").addEventListener("click", () => {
-  if (!cambiosPropios.length) { alert("Todavía no hay cambios registrados para descargar."); return; }
-  descargarCsv("cambios_de_componentes",
-    ["Fecha", "Módulo (MC)", "Id Contenedor", "Componente", "Serial anterior", "Serial nuevo", "Descripción", "Estado"],
-    cambiosPropios.map(c => [new Date(c.fecha).toLocaleDateString("es-ES"), c.m_control, c.id_contenedor || "", c.tipo_componente || "", c.serial_anterior || "", c.serial_nuevo || "", c.descripcion || "", c.estado]));
+  if (!cambiosPropios.length) { alert(t("cam.exp.vacio")); return; }
+  descargarCsv(t("cam.exp.archivo"),
+    t("cam.exp.cab"),
+    cambiosPropios.map(c => [new Date(c.fecha).toLocaleDateString(localeFechas()), c.m_control, c.id_contenedor || "", c.tipo_componente ? textoTipo(c.tipo_componente) : "", c.serial_anterior || "", c.serial_nuevo || "", c.descripcion || "", textoEstado(c.estado)]));
 });
 
 iniciar();

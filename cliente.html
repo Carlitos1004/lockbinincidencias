@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-i18n-titulo="cli.titulo">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -18,17 +18,17 @@
   <div class="panel-header-marca">
     <img src="assets/logo-lockbin.png" alt="LockBin" class="panel-logo-lb">
   </div>
-  <button id="logout-btn">Cerrar sesión</button>
+  <button id="logout-btn" data-i18n="salir">Cerrar sesión</button>
 </div>
 
 <div class="panel-body panel-body-ancho">
-  <h2>Bienvenido, <span id="nombre-usuario">—</span></h2>
+  <h2><span data-i18n="cli.bienvenido">Bienvenido,</span> <span id="nombre-usuario">—</span></h2>
 
   <div class="grid-tarjetas-grande" style="margin-top:20px;">
     <a class="tarjeta-nav tarjeta-nav-grande" href="cliente-cambios.html">
       <span class="tarjeta-nav-icono">🔧</span>
-      <span class="tarjeta-nav-titulo">Cambio de equipos y componentes</span>
-      <span class="tarjeta-nav-desc">Registra los cambios de componentes</span>
+      <span class="tarjeta-nav-titulo" data-i18n="cli.tarjeta.t">Cambio de equipos y componentes</span>
+      <span class="tarjeta-nav-desc" data-i18n="cli.tarjeta.d">Registra los cambios de componentes</span>
     </a>
   </div>
 </div>
@@ -37,11 +37,12 @@
 <script src="config.js"></script>
 <script>const ROL_ESPERADO = "cliente";</script>
 <script src="sesion.js"></script>
+<script src="i18n.js"></script>
 <script src="cliente.js"></script>
 
 <footer class="footer-fv">
   <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="footer-fv-logo">
-  <span>Un producto de Formato Verde</span>
+  <span data-i18n="pie">Un producto de Formato Verde</span>
 </footer>
 </body>
 </html>

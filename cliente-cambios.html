@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-i18n-titulo="cam.titulo">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -32,19 +32,19 @@
 <div class="panel-header">
   <div class="panel-header-marca">
     <img src="assets/logo-lockbin.png" alt="LockBin" class="panel-logo-lb">
-    <h1>Registro de cambios de componentes</h1>
+    <h1 data-i18n="cam.h1">Registro de cambios de componentes</h1>
   </div>
-  <button id="logout-btn">Cerrar sesión</button>
+  <button id="logout-btn" data-i18n="salir">Cerrar sesión</button>
 </div>
 
 <div class="panel-body panel-body-ancho">
-  <a href="cliente.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver al panel</a>
+  <a href="cliente.html" class="btn-volver"><span class="btn-volver-flecha">←</span> <span data-i18n="volver">Volver al panel</span></a>
 
   <div class="cambio-opciones">
     <div class="cambio-opcion" id="opcion-bateria">
       <button type="button" class="cambio-opcion-cab" id="cab-bateria">
         <span class="cambio-opcion-icono">🔋</span>
-        <span class="cambio-opcion-texto"><strong>Cambio de batería</strong><small>Registra la batería retirada y la nueva</small></span>
+        <span class="cambio-opcion-texto"><strong data-i18n="cam.bat.t">Cambio de batería</strong><small data-i18n="cam.bat.d">Registra la batería retirada y la nueva</small></span>
         <span class="cambio-opcion-flecha">▾</span>
       </button>
       <div class="cambio-opcion-cuerpo" id="cuerpo-bateria" hidden></div>
@@ -52,7 +52,7 @@
     <div class="cambio-opcion" id="opcion-contenedor">
       <button type="button" class="cambio-opcion-cab" id="cab-contenedor">
         <span class="cambio-opcion-icono">📦</span>
-        <span class="cambio-opcion-texto"><strong>Asociar contenedor</strong><small>Indica a qué contenedor pertenece un módulo (MC)</small></span>
+        <span class="cambio-opcion-texto"><strong data-i18n="cam.con.t">Asociar contenedor</strong><small data-i18n="cam.con.d">Indica a qué contenedor pertenece un módulo (MC)</small></span>
         <span class="cambio-opcion-flecha">▾</span>
       </button>
       <div class="cambio-opcion-cuerpo" id="cuerpo-contenedor" hidden></div>
@@ -63,55 +63,55 @@
   <div class="agregar-equipo-box" id="cambio-form" style="margin:0;">
     <div class="materiales-controles">
       <div class="cambio-col">
-        <span class="cambio-sub">Escribe, elige o escanea el módulo (MC)</span>
-        <span class="campo-scan"><input type="text" id="cambio-mc" list="datalist-equipos-cliente" placeholder="MC..."><button type="button" class="btn-scan" data-destino="cambio-mc" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
+        <span class="cambio-sub" data-i18n="cam.mc">Escribe, elige o escanea el módulo (MC)</span>
+        <span class="campo-scan"><input type="text" id="cambio-mc" list="datalist-equipos-cliente" placeholder="MC..."><button type="button" class="btn-scan" data-destino="cambio-mc" title="Escanear con la cámara" aria-label="Escanear con la cámara" data-i18n-title="cam.escanear">📷</button></span>
         <datalist id="datalist-equipos-cliente"></datalist>
       </div>
       <div class="cambio-col">
-        <span class="cambio-sub" id="cont-sub">Id Contenedor (opcional): número o placa del contenedor</span>
-        <span class="campo-scan"><input type="text" id="cambio-contenedor" placeholder="Escríbelo o léelo con la cámara"><button type="button" class="btn-scan" id="ocr-btn" title="Leer el texto con la cámara" aria-label="Leer el texto con la cámara">🔠</button></span>
+        <span class="cambio-sub" id="cont-sub" data-i18n="cam.cont.opc">Id Contenedor (opcional): número o placa del contenedor</span>
+        <span class="campo-scan"><input type="text" id="cambio-contenedor" placeholder="Escríbelo o léelo con la cámara" data-i18n-ph="cam.cont.ph"><button type="button" class="btn-scan" id="ocr-btn" title="Leer el texto con la cámara" aria-label="Leer el texto con la cámara" data-i18n-title="cam.ocr.btn">🔠</button></span>
         <input type="file" id="ocr-archivo" accept="image/*" capture="environment" hidden>
       </div>
     </div>
     <div id="ocr-zona" class="qr-zona" hidden>
       <p id="ocr-estado" style="margin:0 0 8px;"></p>
       <div id="ocr-candidatos" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
-      <img id="ocr-vista" alt="Foto leída" hidden style="max-width:220px;border-radius:8px;display:block;margin-bottom:8px;">
-      <button type="button" id="ocr-cerrar" class="btn-secundario btn-compacto">Cerrar</button>
+      <img id="ocr-vista" alt="Foto leída" data-i18n-alt="cam.ocr.alt" hidden style="max-width:220px;border-radius:8px;display:block;margin-bottom:8px;">
+      <button type="button" id="ocr-cerrar" class="btn-secundario btn-compacto" data-i18n="cam.cerrar">Cerrar</button>
     </div>
 
     <div id="bloque-seriales">
-    <label class="cambio-etiqueta">Registra los números de serie de la batería retirada y de la nueva <small>(BA seguido de 7 números)</small></label>
+    <label class="cambio-etiqueta" data-i18n-html="cam.seriales">Registra los números de serie de la batería retirada y de la nueva <small>(BA seguido de 7 números)</small></label>
     <div class="materiales-controles">
       <div class="cambio-col">
-        <span class="cambio-sub">Componente retirado</span>
-        <span class="campo-scan"><input type="text" id="cambio-serial-anterior" placeholder="Serial, ej. BA2400203" autocapitalize="characters" autocomplete="off"><button type="button" class="btn-scan" data-destino="cambio-serial-anterior" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
+        <span class="cambio-sub" data-i18n="cam.retirado">Componente retirado</span>
+        <span class="campo-scan"><input type="text" id="cambio-serial-anterior" placeholder="Serial, ej. BA2400203" data-i18n-ph="cam.serial.ph" autocapitalize="characters" autocomplete="off"><button type="button" class="btn-scan" data-destino="cambio-serial-anterior" title="Escanear con la cámara" aria-label="Escanear con la cámara" data-i18n-title="cam.escanear">📷</button></span>
       </div>
       <div class="cambio-col">
-        <span class="cambio-sub">Componente nuevo</span>
-        <span class="campo-scan"><input type="text" id="cambio-serial-nuevo" placeholder="Serial, ej. BA2400203" autocapitalize="characters" autocomplete="off"><button type="button" class="btn-scan" data-destino="cambio-serial-nuevo" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
+        <span class="cambio-sub" data-i18n="cam.nuevo">Componente nuevo</span>
+        <span class="campo-scan"><input type="text" id="cambio-serial-nuevo" placeholder="Serial, ej. BA2400203" data-i18n-ph="cam.serial.ph" autocapitalize="characters" autocomplete="off"><button type="button" class="btn-scan" data-destino="cambio-serial-nuevo" title="Escanear con la cámara" aria-label="Escanear con la cámara" data-i18n-title="cam.escanear">📷</button></span>
       </div>
     </div>
     </div>
     <div id="scan-zona" class="qr-zona" hidden>
-      <p id="scan-texto" style="margin:0 0 8px;">Apunta la cámara al código QR de la etiqueta.</p>
+      <p id="scan-texto" style="margin:0 0 8px;" data-i18n="cam.qr">Apunta la cámara al código QR de la etiqueta.</p>
       <div id="qr-lector-cliente"></div>
-      <button type="button" id="scan-cancelar" class="btn-secundario" style="margin-top:8px;">Cancelar</button>
+      <button type="button" id="scan-cancelar" class="btn-secundario" style="margin-top:8px;" data-i18n="cam.cancelar">Cancelar</button>
     </div>
     <div id="bloque-comentarios">
-    <label class="cambio-etiqueta" for="cambio-descripcion">Comentarios</label>
-    <textarea id="cambio-descripcion" rows="2" placeholder="Cuéntanos qué cambiaron y cuándo (ej: 'Cambiamos la batería el 20/9, no tenemos el serial a mano')."></textarea>
+    <label class="cambio-etiqueta" for="cambio-descripcion" data-i18n="cam.coment">Comentarios</label>
+    <textarea id="cambio-descripcion" rows="2" data-i18n-ph="cam.coment.ph" placeholder="Cuéntanos qué cambiaron y cuándo (ej: 'Cambiamos la batería el 20/9, no tenemos el serial a mano')."></textarea>
     </div>
-    <button id="cambio-btn" class="btn-primario" style="margin-top:8px;">Enviar cambio</button>
+    <button id="cambio-btn" class="btn-primario" style="margin-top:8px;" data-i18n="cam.enviar.bat">Enviar cambio</button>
     <p id="cambio-msg" class="resultado-msg" hidden></p>
   </div>
 
   </div>
 
-  <div style="margin-top:16px;"><button type="button" id="cambio-exportar" class="btn-secundario">⬇️ Descargar todo mis cambios (Excel)</button></div>
+  <div style="margin-top:16px;"><button type="button" id="cambio-exportar" class="btn-secundario" data-i18n="cam.exportar">⬇️ Descargar todos mis cambios (Excel)</button></div>
   <table class="tabla-revision" id="tabla-cambios-cliente" style="margin-top:12px;">
-    <thead><tr><th>Fecha</th><th>Módulo</th><th>Id Contenedor</th><th>Componente</th><th>Serial anterior → nuevo</th><th>Descripción</th><th>Estado</th></tr></thead>
-    <tbody id="cambios-cliente-tbody"><tr><td colspan="7">Cargando...</td></tr></tbody>
+    <thead><tr><th data-i18n="cam.th.fecha">Fecha</th><th data-i18n="cam.th.modulo">Módulo</th><th data-i18n="cam.th.cont">Id Contenedor</th><th data-i18n="cam.th.comp">Componente</th><th data-i18n="cam.th.serial">Serial anterior → nuevo</th><th data-i18n="cam.th.desc">Descripción</th><th data-i18n="cam.th.estado">Estado</th></tr></thead>
+    <tbody id="cambios-cliente-tbody"><tr><td colspan="7" data-i18n="cam.cargando">Cargando...</td></tr></tbody>
   </table>
 </div>
 
@@ -119,6 +119,7 @@
 <script src="config.js"></script>
 <script>const ROL_ESPERADO = "cliente";</script>
 <script src="sesion.js"></script>
+<script src="i18n.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="cliente-exportar.js"></script>
 <script src="cliente-cambios.js"></script>
@@ -126,7 +127,7 @@
 
 <footer class="footer-fv">
   <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="footer-fv-logo">
-  <span>Un producto de Formato Verde</span>
+  <span data-i18n="pie">Un producto de Formato Verde</span>
 </footer>
 </body>
 </html>
