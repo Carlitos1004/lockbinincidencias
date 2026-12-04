@@ -125,6 +125,26 @@
   <a href="cierre-control.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver a Cierre y Control</a>
 
   <p style="margin-top:20px;">Una orden por OT manual: lo que se le devuelve al cliente, equipo por equipo (4 componentes). Un equipo solo cuenta como completo cuando llegaron y se revisaron los 4. El estado de cada pieza se deduce de la Revisión de Taller (destino, garantía y vandalismo) y lo puedes ajustar a mano.</p>
+  <details class="acciones-repos" open>
+    <summary>📋 Acciones necesarias en todas las reposiciones</summary>
+    <ul>
+      <li>Actualizar FW</li>
+      <li>Factory Reset</li>
+      <li>Setup o aplicación de plantilla</li>
+      <li>Cambios de equipos en plataforma</li>
+      <li>Cambios de SIM (de ser necesario)</li>
+      <li>Colocar en estado pendiente</li>
+      <li>Enviar ubicación remota</li>
+    </ul>
+  </details>
+  <style>
+  .acciones-repos { margin: 14px 0 4px; background: #f4f8f2; border: 1.5px solid var(--verde-medio, #4c8c2b); border-radius: 12px; padding: 10px 16px; }
+  .acciones-repos summary { cursor: pointer; font-weight: 600; }
+  .acciones-repos ul { margin: 8px 0 2px; padding-left: 22px; columns: 2; column-gap: 40px; }
+  .acciones-repos li { margin: 3px 0; break-inside: avoid; }
+  @media (max-width: 600px) { .acciones-repos ul { columns: 1; } }
+  </style>
+
 
   <h2 style="margin-top:22px;">Órdenes de reposición</h2>
   <p class="ot-meta">REP-001 es la reposición histórica (sin OT); se abre en su propia pantalla. De REP-002 en adelante hay una orden por OT manual; si la OT aún no tiene, se crea al abrirla.</p>
