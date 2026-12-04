@@ -30,13 +30,13 @@
   <div class="resumen-cliente" id="resumen-alertas"></div>
 
   <div class="tabs-vista" style="margin-top:16px;">
-    <button id="tab-fallas-btn" class="tab-vista-btn tab-vista-activa">🚨 Reportes de fallas</button>
-    <button id="tab-cambios-btn" class="tab-vista-btn">🔧 Cambios reportados</button>
+    <button id="tab-fallas-btn" class="tab-vista-btn" hidden>🚨 Reportes de fallas</button>   <!-- OCULTA por ahora: para volver a usarla, quitar «hidden» aquí y en vista-fallas-box, y poner MOSTRAR_FALLAS = true en alertas-clientes.js -->
+    <button id="tab-cambios-btn" class="tab-vista-btn tab-vista-activa">🔧 Cambios reportados</button>
     <button id="tab-contenedores-btn" class="tab-vista-btn">📦 Contenedores asociados</button>
   </div>
 
   <!-- ================= REPORTES DE FALLAS ================= -->
-  <div id="vista-fallas-box">
+  <div id="vista-fallas-box" hidden>
     <div class="materiales-controles" style="margin-top:12px;">
       <input type="text" id="filtro-fallas-cliente" placeholder="Filtrar por cliente...">
       <select id="filtro-fallas-estado">
@@ -72,7 +72,7 @@
   </div>
 
   <!-- ================= CAMBIOS REPORTADOS ================= -->
-  <div id="vista-cambios-box" hidden>
+  <div id="vista-cambios-box">
     <div class="materiales-controles" style="margin-top:12px;">
       <input type="text" id="filtro-cambios-cliente" placeholder="Filtrar por cliente...">
       <select id="filtro-cambios-estado">

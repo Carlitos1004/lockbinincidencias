@@ -5,6 +5,8 @@
 // o crear una OT libre (en ot-detalle.html) si hace falta una visita.
 // =========================================================================
 
+// Pestaña «Reportes de fallas» desactivada por ahora (los clientes no la usan). Para volver a usarla: true + quitar «hidden» en alertas-clientes.html
+const MOSTRAR_FALLAS = false;
 let fallasData = [];
 let cambiosData = [];
 let contenedoresData = [];   // cambios_cliente con tipo «Contenedor» (solo asocian un contenedor a un MC)
@@ -12,7 +14,7 @@ let contenedoresData = [];   // cambios_cliente con tipo «Contenedor» (solo as
 cargarTodo();
 
 async function cargarTodo() {
-  await Promise.all([cargarFallas(), cargarCambios()]);
+  await Promise.all([MOSTRAR_FALLAS ? cargarFallas() : Promise.resolve(), cargarCambios()]);
   renderResumen();
 }
 
@@ -21,7 +23,7 @@ function renderResumen() {
   const cambiosNuevos = cambiosData.filter(c => c.estado === "Nueva").length;
   const contNuevos = contenedoresData.filter(c => c.estado === "Nueva").length;
   document.getElementById("resumen-alertas").innerHTML = `
-    <div class="tarjeta-resumen ${fallasNuevas > 0 ? 'tarjeta-alerta' : ''}"><strong>${fallasNuevas}</strong><span>Reportes de fallas nuevos</span></div>
+    ${MOSTRAR_FALLAS ? `<div class="tarjeta-resumen ${fallasNuevas > 0 ? 'tarjeta-alerta' : ''}"><strong>${fallasNuevas}</strong><span>Reportes de fallas nuevos</span></div>` : ""}
     <div class="tarjeta-resumen ${cambiosNuevos > 0 ? 'tarjeta-alerta' : ''}"><strong>${cambiosNuevos}</strong><span>Cambios reportados nuevos</span></div>
     <div class="tarjeta-resumen ${contNuevos > 0 ? 'tarjeta-alerta' : ''}"><strong>${contNuevos}</strong><span>Contenedores asociados nuevos</span></div>
   `;
