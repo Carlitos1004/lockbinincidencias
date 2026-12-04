@@ -82,10 +82,13 @@
         <option value="Aplicado en equipos">Aplicado en equipos</option>
       </select>
       <button type="button" id="btn-todos-vistos-cambios" class="btn-secundario">✔ Marcar todos como vistos</button>
+      <button type="button" id="btn-aplicar-seleccion" class="btn-primario" disabled>🌐 Aplicar seleccionados en plataforma (0)</button>
+      <button type="button" id="btn-aplicar-todos" class="btn-secundario">🌐 Aplicar todos los aplicables</button>
+      <span id="msg-aplicar-masivo" style="align-self:center;font-size:.9rem;"></span>
     </div>
     <table class="tabla-revision" id="tabla-cambios-cliente-mgr">
-      <thead><tr><th>Fecha</th><th>Cliente</th><th>Módulo</th><th>Componente</th><th>Serial anterior → nuevo</th><th>Descripción</th><th>Estado</th><th style="width:220px;"></th></tr></thead>
-      <tbody id="cambios-cliente-mgr-tbody"><tr><td colspan="8">Cargando...</td></tr></tbody>
+      <thead><tr><th style="width:34px;"><input type="checkbox" id="chk-todos-cambios" title="Seleccionar todos los que se pueden aplicar"></th><th>Fecha</th><th>Cliente</th><th>Módulo</th><th>Componente</th><th>Serial anterior → nuevo</th><th>Descripción</th><th>Estado</th><th style="width:220px;"></th></tr></thead>
+      <tbody id="cambios-cliente-mgr-tbody"><tr><td colspan="9">Cargando...</td></tr></tbody>
     </table>
   </div>
 </div>

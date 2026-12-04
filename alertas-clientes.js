@@ -132,7 +132,7 @@ async function cargarCambios() {
     .order("fecha", { ascending: false });
 
   if (error) {
-    tbody.innerHTML = `<tr><td colspan="8">Error: ${error.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9">Error: ${error.message}</td></tr>`;
     return;
   }
   cambiosData = (data || []).filter(c => c.tipo_componente !== "Contenedor");
@@ -152,12 +152,14 @@ function renderCambios() {
 
   const tbody = document.getElementById("cambios-cliente-mgr-tbody");
   if (filtrados.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8">Ningún cambio coincide.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9">Ningún cambio coincide.</td></tr>`;
+    actualizarBotonesMasivo(filtrados);
     return;
   }
 
   tbody.innerHTML = filtrados.map(c => `
     <tr class="${c.estado === 'Nueva' ? 'fila-alerta' : ''}">
+      <td>${aplicableEnMasa(c) ? `<input type="checkbox" class="chk-cambio" data-id="${c.id}" ${seleccion.has(String(c.id)) ? "checked" : ""}>` : ""}</td>
       <td>${new Date(c.fecha).toLocaleDateString("es-ES")}</td>
       <td>${c.cliente || "—"}</td>
       <td>${c.m_control}${c.id_contenedor ? `<br><small>Cont.: ${c.id_contenedor}</small>` : ""}</td>
@@ -174,6 +176,11 @@ function renderCambios() {
     </tr>
   `).join("");
 
+  tbody.querySelectorAll(".chk-cambio").forEach(chk => chk.addEventListener("change", () => {
+    if (chk.checked) seleccion.add(chk.dataset.id); else seleccion.delete(chk.dataset.id);
+    actualizarBotonesMasivo(filtrados);
+  }));
+  actualizarBotonesMasivo(filtrados);
   tbody.querySelectorAll(".btn-marcar-vista-cambio").forEach(btn => {
     btn.addEventListener("click", () => actualizarEstadoCambio(btn.dataset.id, "Vista"));
   });
@@ -255,23 +262,17 @@ function puedeAplicarEnPlataforma(c) {
   return !!CAMBIO_PLATAFORMA[c.tipo_componente] && !!(c.serial_nuevo || "").trim() && c.estado !== "Aplicado en equipos";
 }
 
-async function aplicarCambioEnPlataforma(btn) {
-  const c = cambiosData.find(x => String(x.id) === String(btn.dataset.id));
-  if (!c) return;
+// Aplica UN cambio en la plataforma + Vida del equipo + ficha de Equipos + marca el cambio como aplicado.
+// No pregunta ni muestra nada: devuelve { ok, res: "cambiado" | "sin_cambio" | "fallo", mensaje }.
+async function aplicarCambio(c) {
   const def = CAMBIO_PLATAFORMA[c.tipo_componente];
   const nuevo = c.serial_nuevo.trim().toUpperCase();
-  if (!confirm(`En la plataforma, en ${c.m_control}, se pondrá: ${def.sigla}=${nuevo}` +
-    `\n(el cliente ${c.cliente || "—"} reportó: ${c.serial_anterior || "—"} → ${nuevo})\n\n¿Aplicar y registrar el cambio?`)) return;
-  const texto = btn.textContent; btn.disabled = true; btn.textContent = "Aplicando...";
   try {
     const r = await componentesEnPlataforma(supabaseClient, c.m_control, { [def.clave]: nuevo });
-    if (r.resultado === "no_esta_en_plataforma") { alert(`${c.m_control} no está activo en la plataforma: no se cambió nada.`); return; }
+    if (r.resultado === "no_esta_en_plataforma") return { ok: false, res: "fallo", mensaje: `${c.m_control} no está activo en la plataforma` };
     const comp = (r.componentes || []).find(x => x.componente === def.clave);
     const res = comp ? comp.resultado : "error";
-    if (res !== "cambiado" && res !== "sin_cambio") {
-      alert("No se pudo aplicar" + (r.mensaje ? " (" + r.mensaje + ")" : "") + ". Puedes volver a intentarlo.");
-      return;
-    }
+    if (res !== "cambiado" && res !== "sin_cambio") return { ok: false, res: "fallo", mensaje: r.mensaje || "la plataforma no lo aplicó" };
     const { data: eq } = await supabaseClient.from("equipos").select("imei, cliente").eq("m_control", c.m_control).maybeSingle();
     const imei = eq && eq.imei || null;
     if (res === "cambiado") {   // Vida del equipo + ficha de Equipos
@@ -286,11 +287,79 @@ async function aplicarCambioEnPlataforma(btn) {
     // Si la pieza venía del stock que le entregamos al cliente, queda como instalada
     await supabaseClient.from("entregas_cliente_items").update({ estado: "Instalada", mc_instalado: c.m_control, instalada_en: new Date().toISOString() })
       .eq("serial", nuevo).eq("estado", "En stock del cliente");
-    await actualizarEstadoCambio(c.id, "Aplicado en equipos");
-    alert(res === "cambiado" ? "✅ Aplicado en la plataforma y registrado en la Vida del equipo." : "ℹ️ La plataforma ya tenía ese serial. Cambio marcado como aplicado.");
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    await supabaseClient.from("cambios_cliente").update({ estado: "Aplicado en equipos", atendido_por: user.email, atendido_en: new Date().toISOString() }).eq("id", c.id);
+    return { ok: true, res };
   } catch (e) {
-    alert("❌ " + e.message);
-  } finally {
-    btn.disabled = false; btn.textContent = texto;
+    return { ok: false, res: "fallo", mensaje: e.message };
   }
 }
+
+async function aplicarCambioEnPlataforma(btn) {
+  const c = cambiosData.find(x => String(x.id) === String(btn.dataset.id));
+  if (!c) return;
+  const def = CAMBIO_PLATAFORMA[c.tipo_componente];
+  const nuevo = c.serial_nuevo.trim().toUpperCase();
+  if (!confirm(`En la plataforma, en ${c.m_control}, se pondrá: ${def.sigla}=${nuevo}` +
+    `\n(el cliente ${c.cliente || "—"} reportó: ${c.serial_anterior || "—"} → ${nuevo})\n\n¿Aplicar y registrar el cambio?`)) return;
+  const texto = btn.textContent; btn.disabled = true; btn.textContent = "Aplicando...";
+  const r = await aplicarCambio(c);
+  btn.disabled = false; btn.textContent = texto;
+  if (!r.ok) { alert("❌ No se pudo aplicar: " + r.mensaje + ". Puedes volver a intentarlo."); return; }
+  await cargarCambios(); renderResumen();
+  alert(r.res === "cambiado" ? "✅ Aplicado en la plataforma y registrado en la Vida del equipo." : "ℹ️ La plataforma ya tenía ese serial. Cambio marcado como aplicado.");
+}
+
+// ---------- Aplicar varios o todos ----------
+const seleccion = new Set();   // ids de cambios marcados
+// Entran en la aplicación masiva solo los que se pueden aplicar y tienen un serial válido (BA + 7 números)
+const aplicableEnMasa = c => puedeAplicarEnPlataforma(c) && !serialSospechoso(c);
+const visiblesCambios = () => {
+  const fCliente = document.getElementById("filtro-cambios-cliente").value.trim().toLowerCase();
+  const fEstado = document.getElementById("filtro-cambios-estado").value;
+  return cambiosData.filter(c => (!fCliente || (c.cliente || "").toLowerCase().includes(fCliente)) && (!fEstado || c.estado === fEstado));
+};
+function actualizarBotonesMasivo(filtrados) {
+  const aplicables = (filtrados || visiblesCambios()).filter(aplicableEnMasa);
+  [...seleccion].forEach(id => { if (!cambiosData.some(c => String(c.id) === id && aplicableEnMasa(c))) seleccion.delete(id); });
+  const nSel = aplicables.filter(c => seleccion.has(String(c.id))).length;
+  const btn = document.getElementById("btn-aplicar-seleccion");
+  btn.disabled = nSel === 0; btn.textContent = `🌐 Aplicar seleccionados en plataforma (${nSel})`;
+  document.getElementById("btn-aplicar-todos").disabled = aplicables.length === 0;
+  const chkTodos = document.getElementById("chk-todos-cambios");
+  chkTodos.disabled = aplicables.length === 0;
+  chkTodos.checked = aplicables.length > 0 && nSel === aplicables.length;
+}
+document.getElementById("chk-todos-cambios").addEventListener("change", e => {
+  visiblesCambios().filter(aplicableEnMasa).forEach(c => { if (e.target.checked) seleccion.add(String(c.id)); else seleccion.delete(String(c.id)); });
+  renderCambios();
+});
+
+async function aplicarVarios(lista) {
+  const msg = document.getElementById("msg-aplicar-masivo");
+  if (!lista.length) return;
+  lista = [...lista].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));   // los más antiguos primero (si un MC tiene dos cambios, se respeta el orden)
+  const muestra = lista.slice(0, 8).map(c => `• ${c.m_control}: ${CAMBIO_PLATAFORMA[c.tipo_componente].sigla}=${c.serial_nuevo.trim().toUpperCase()}`).join("\n");
+  if (!confirm(`Se aplicarán en la plataforma ${lista.length} cambio(s), uno por uno:\n\n${muestra}${lista.length > 8 ? `\n… y ${lista.length - 8} más` : ""}\n\nCada uno queda registrado en la Vida del equipo. ¿Continuar?`)) return;
+  const botones = ["btn-aplicar-seleccion", "btn-aplicar-todos"].map(id => document.getElementById(id));
+  botones.forEach(b => { b.disabled = true; });
+  let ok = 0, igual = 0; const fallos = [];
+  for (let i = 0; i < lista.length; i++) {
+    const c = lista[i];
+    msg.textContent = `Aplicando ${i + 1} de ${lista.length}… (${c.m_control})`;
+    const r = await aplicarCambio(c);
+    if (!r.ok) fallos.push(`${c.m_control}: ${r.mensaje}`);
+    else if (r.res === "cambiado") ok++; else igual++;
+  }
+  msg.textContent = "";
+  seleccion.clear();
+  await cargarCambios(); renderResumen();
+  alert(`Terminado.\n✅ Aplicados: ${ok}\nℹ️ Ya estaban en la plataforma: ${igual}\n${fallos.length ? `❌ No se pudieron aplicar (${fallos.length}):\n${fallos.join("\n")}\n(siguen pendientes: puedes reintentarlos)` : "❌ Fallos: 0"}`);
+}
+document.getElementById("btn-aplicar-seleccion").addEventListener("click", () => aplicarVarios(visiblesCambios().filter(c => aplicableEnMasa(c) && seleccion.has(String(c.id)))));
+document.getElementById("btn-aplicar-todos").addEventListener("click", () => {
+  const lista = visiblesCambios().filter(aplicableEnMasa);
+  const sospechosos = visiblesCambios().filter(c => puedeAplicarEnPlataforma(c) && serialSospechoso(c)).length;
+  if (sospechosos) alert(`${sospechosos} cambio(s) con serial no válido (no es BA + 7 números) se dejan fuera: revísalos a mano.`);
+  aplicarVarios(lista);
+});

@@ -89,6 +89,18 @@ const clientesDe = (g, id) => {
   const l = [...new Set((g[id] || []).map(r => (r.cliente || "").trim()).filter(Boolean))];
   return l.length ? l : (clienteEq[id] ? [clienteEq[id]] : []);
 };
+// Contenedores sin estancias (p. ej. solo tienen número): el cliente se toma de la ficha del equipo (tabla equipos)
+const clienteConsultado = new Set();
+async function completarClientes(g) {
+  const faltan = Object.keys(g).filter(id => !(g[id] || []).length && !clienteEq[id] && !clienteConsultado.has(id));
+  for (let i = 0; i < faltan.length; i += 100) {
+    const trozo = faltan.slice(i, i + 100);
+    const { data, error } = await supabaseClient.from("equipos").select("m_control, cliente").in("m_control", trozo);
+    if (error) { console.warn("No se pudo leer el cliente de los equipos:", error.message); return; }
+    (data || []).forEach(e => { if ((e.cliente || "").trim()) clienteEq[e.m_control] = e.cliente.trim(); });
+    trozo.forEach(id => clienteConsultado.add(id));
+  }
+}
 const distintosClientes = lista => new Set(lista.map(c => c.toLowerCase())).size > 1;
 
 async function pintarLista(textoBusqueda) {
@@ -96,6 +108,7 @@ async function pintarLista(textoBusqueda) {
   if (textoBusqueda !== undefined) ultimaBusqueda = textoBusqueda;
   const q = (ultimaBusqueda || "").trim().toUpperCase();
   const g = gruposPorId();
+  await completarClientes(g);
   let ids = Object.keys(g).filter(id => mcsDe(g, id).length > 1 || (datosCont[id] && datosCont[id].numero));
   if (q) ids = ids.filter(id => id.toUpperCase().includes(q) || String((datosCont[id] || {}).numero || "").toUpperCase() === q || mcsDe(g, id).some(m => m.toUpperCase().includes(q))
     || g[id].some(r => String(r.id_ot_entrada || "").toUpperCase().includes(q) || String(r.id_ot_salida || "").toUpperCase().includes(q)));
@@ -401,6 +414,7 @@ async function cargarPropuestas() {
   }
   const info = await resolverContenedores(supabaseClient, filas.map(f => f.m_control));
   const g = gruposPorId();
+  await completarClientes(g);
   propuestas = filas.map(f => {
     const mc = String(f.m_control || "").toUpperCase(), cid = info.contenedorDe[mc] || mc;
     const actual = info.numeros[cid] || "", propuesto = normNum(f.id_contenedor);
