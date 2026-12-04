@@ -7,6 +7,7 @@
 
 let fallasData = [];
 let cambiosData = [];
+let contenedoresData = [];   // cambios_cliente con tipo «Contenedor» (solo asocian un contenedor a un MC)
 
 cargarTodo();
 
@@ -18,19 +19,24 @@ async function cargarTodo() {
 function renderResumen() {
   const fallasNuevas = fallasData.filter(f => f.estado === "Nueva").length;
   const cambiosNuevos = cambiosData.filter(c => c.estado === "Nueva").length;
+  const contNuevos = contenedoresData.filter(c => c.estado === "Nueva").length;
   document.getElementById("resumen-alertas").innerHTML = `
     <div class="tarjeta-resumen ${fallasNuevas > 0 ? 'tarjeta-alerta' : ''}"><strong>${fallasNuevas}</strong><span>Reportes de fallas nuevos</span></div>
     <div class="tarjeta-resumen ${cambiosNuevos > 0 ? 'tarjeta-alerta' : ''}"><strong>${cambiosNuevos}</strong><span>Cambios reportados nuevos</span></div>
+    <div class="tarjeta-resumen ${contNuevos > 0 ? 'tarjeta-alerta' : ''}"><strong>${contNuevos}</strong><span>Contenedores asociados nuevos</span></div>
   `;
 }
 
 // ================= TABS =================
 document.getElementById("tab-fallas-btn").addEventListener("click", () => cambiarPestana("fallas"));
 document.getElementById("tab-cambios-btn").addEventListener("click", () => cambiarPestana("cambios"));
+document.getElementById("tab-contenedores-btn").addEventListener("click", () => cambiarPestana("contenedores"));
 
 function cambiarPestana(cual) {
   document.getElementById("vista-fallas-box").hidden = cual !== "fallas";
   document.getElementById("vista-cambios-box").hidden = cual !== "cambios";
+  document.getElementById("vista-contenedores-box").hidden = cual !== "contenedores";
+  document.getElementById("tab-contenedores-btn").classList.toggle("tab-vista-activa", cual === "contenedores");
   document.getElementById("tab-fallas-btn").classList.toggle("tab-vista-activa", cual === "fallas");
   document.getElementById("tab-cambios-btn").classList.toggle("tab-vista-activa", cual === "cambios");
 }
@@ -127,8 +133,10 @@ async function cargarCambios() {
     tbody.innerHTML = `<tr><td colspan="8">Error: ${error.message}</td></tr>`;
     return;
   }
-  cambiosData = data || [];
+  cambiosData = (data || []).filter(c => c.tipo_componente !== "Contenedor");
+  contenedoresData = (data || []).filter(c => c.tipo_componente === "Contenedor");
   renderCambios();
+  renderContenedores();
 }
 
 function renderCambios() {
@@ -177,6 +185,29 @@ function renderCambios() {
     a.addEventListener("click", () => sessionStorage.setItem("lockbin_prellenar_busqueda", a.dataset.mc));
   });
 }
+
+function renderContenedores() {
+  const fCliente = document.getElementById("filtro-cont-cliente").value.trim().toLowerCase();
+  const fEstado = document.getElementById("filtro-cont-estado").value;
+  const lista = contenedoresData.filter(c => (!fCliente || (c.cliente || "").toLowerCase().includes(fCliente)) && (!fEstado || c.estado === fEstado));
+  const tbody = document.getElementById("cont-mgr-tbody");
+  if (!lista.length) { tbody.innerHTML = `<tr><td colspan="6">Ningún contenedor asociado coincide.</td></tr>`; return; }
+  tbody.innerHTML = lista.map(c => `
+    <tr class="${c.estado === 'Nueva' ? 'fila-alerta' : ''}">
+      <td>${new Date(c.fecha).toLocaleDateString("es-ES")}</td>
+      <td>${c.cliente || "—"}</td>
+      <td>${c.m_control}</td>
+      <td><strong>${c.id_contenedor || "—"}</strong></td>
+      <td>${c.estado}</td>
+      <td><div class="acciones-fila">
+        ${c.estado === "Nueva" ? `<button class="btn-marcar-vista-cont btn-secundario btn-compacto" data-id="${c.id}">Marcar vista</button>` : ""}
+        <a href="contenedores.html" class="btn-secundario btn-compacto">Ir a Contenedores →</a>
+      </div></td>
+    </tr>`).join("");
+  tbody.querySelectorAll(".btn-marcar-vista-cont").forEach(b => b.addEventListener("click", () => actualizarEstadoCambio(b.dataset.id, "Vista")));
+}
+["filtro-cont-cliente", "filtro-cont-estado"].forEach(id => document.getElementById(id).addEventListener("input", renderContenedores));
+document.getElementById("btn-todos-vistos-cont").addEventListener("click", () => marcarTodosVistos("cambios_cliente", contenedoresData, "filtro-cont-cliente", cargarCambios));
 
 async function actualizarEstadoCambio(id, nuevoEstado) {
   const { data: { user } } = await supabaseClient.auth.getUser();

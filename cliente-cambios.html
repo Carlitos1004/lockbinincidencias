@@ -26,6 +26,10 @@
   <a href="cliente.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver al panel</a>
 
   <div class="agregar-equipo-box" style="margin-top:20px;">
+    <div class="tabs-vista" style="margin-bottom:12px;">
+      <button type="button" id="modo-bateria" class="tab-vista-btn tab-vista-activa">🔋 Cambio de batería</button>
+      <button type="button" id="modo-contenedor" class="tab-vista-btn">📦 Solo asociar contenedor</button>
+    </div>
     <div class="materiales-controles">
       <div class="cambio-col">
         <span class="cambio-sub">Escribe, elige o escanea el módulo (MC)</span>
@@ -33,7 +37,7 @@
         <datalist id="datalist-equipos-cliente"></datalist>
       </div>
       <div class="cambio-col">
-        <span class="cambio-sub">Id Contenedor (opcional): número o placa del contenedor</span>
+        <span class="cambio-sub" id="cont-sub">Id Contenedor (opcional): número o placa del contenedor</span>
         <span class="campo-scan"><input type="text" id="cambio-contenedor" placeholder="Escríbelo o léelo con la cámara"><button type="button" class="btn-scan" id="ocr-btn" title="Leer el texto con la cámara" aria-label="Leer el texto con la cámara">🔠</button></span>
         <input type="file" id="ocr-archivo" accept="image/*" capture="environment" hidden>
       </div>
@@ -45,6 +49,7 @@
       <button type="button" id="ocr-cerrar" class="btn-secundario btn-compacto">Cerrar</button>
     </div>
 
+    <div id="bloque-seriales">
     <label class="cambio-etiqueta">Registra los números de serie de la batería retirada y de la nueva <small>(BA seguido de 7 números)</small></label>
     <div class="materiales-controles">
       <div class="cambio-col">
@@ -56,13 +61,16 @@
         <span class="campo-scan"><input type="text" id="cambio-serial-nuevo" placeholder="Serial, ej. BA2400203" autocapitalize="characters" autocomplete="off"><button type="button" class="btn-scan" data-destino="cambio-serial-nuevo" title="Escanear con la cámara" aria-label="Escanear con la cámara">📷</button></span>
       </div>
     </div>
+    </div>
     <div id="scan-zona" class="qr-zona" hidden>
       <p id="scan-texto" style="margin:0 0 8px;">Apunta la cámara al código QR de la etiqueta.</p>
       <div id="qr-lector-cliente"></div>
       <button type="button" id="scan-cancelar" class="btn-secundario" style="margin-top:8px;">Cancelar</button>
     </div>
+    <div id="bloque-comentarios">
     <label class="cambio-etiqueta" for="cambio-descripcion">Comentarios</label>
     <textarea id="cambio-descripcion" rows="2" placeholder="Cuéntanos qué cambiaron y cuándo (ej: 'Cambiamos la batería el 20/9, no tenemos el serial a mano')."></textarea>
+    </div>
     <button id="cambio-btn" class="btn-primario" style="margin-top:8px;">Enviar cambio</button>
     <p id="cambio-msg" class="resultado-msg" hidden></p>
   </div>

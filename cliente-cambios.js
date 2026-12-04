@@ -5,6 +5,20 @@
 let equiposCliente = [];
 let nombreClienteActual = null;
 let cambiosPropios = [];
+let modoContenedor = false;   // false = cambio de batería · true = solo asociar contenedor (MC + Id Contenedor)
+
+function ponerModo(contenedor) {
+  modoContenedor = contenedor;
+  document.getElementById("modo-bateria").classList.toggle("tab-vista-activa", !contenedor);
+  document.getElementById("modo-contenedor").classList.toggle("tab-vista-activa", contenedor);
+  document.getElementById("bloque-seriales").hidden = contenedor;
+  document.getElementById("bloque-comentarios").hidden = contenedor;
+  document.getElementById("cont-sub").textContent = contenedor ? "Id Contenedor (obligatorio): número o placa del contenedor" : "Id Contenedor (opcional): número o placa del contenedor";
+  document.getElementById("cambio-btn").textContent = contenedor ? "Enviar contenedor" : "Enviar cambio";
+  document.getElementById("cambio-msg").hidden = true;
+}
+document.getElementById("modo-bateria").addEventListener("click", () => ponerModo(false));
+document.getElementById("modo-contenedor").addEventListener("click", () => ponerModo(true));
 
 const ICONOS_ESTADO_CLIENTE = {
   "Nueva": "🆕 Nueva",
@@ -92,7 +106,7 @@ async function cargarCambiosPropios() {
       <td>${c.m_control}</td>
       <td>${c.id_contenedor || "—"}</td>
       <td>${c.tipo_componente || "—"}</td>
-      <td>${c.serial_anterior || "—"} → ${c.serial_nuevo || "—"}</td>
+      <td>${c.tipo_componente === "Contenedor" ? "—" : `${c.serial_anterior || "—"} → ${c.serial_nuevo || "—"}`}</td>
       <td>${c.descripcion || "—"}</td>
       <td>${ICONOS_ESTADO_CLIENTE[c.estado] || c.estado}</td>
     </tr>
@@ -101,10 +115,10 @@ async function cargarCambiosPropios() {
 
 document.getElementById("cambio-btn").addEventListener("click", async () => {
   const mc = document.getElementById("cambio-mc").value.trim().toUpperCase();
-  const tipo = "Batería"; // de momento el cliente solo registra cambios de baterías
-  const serialAnterior = limpiarSerial(document.getElementById("cambio-serial-anterior").value);
-  const serialNuevo = limpiarSerial(document.getElementById("cambio-serial-nuevo").value);
-  const descripcion = document.getElementById("cambio-descripcion").value.trim();
+  const tipo = modoContenedor ? "Contenedor" : "Batería"; // por ahora solo baterías; o la asociación de un contenedor a un MC
+  const serialAnterior = modoContenedor ? "" : limpiarSerial(document.getElementById("cambio-serial-anterior").value);
+  const serialNuevo = modoContenedor ? "" : limpiarSerial(document.getElementById("cambio-serial-nuevo").value);
+  const descripcion = modoContenedor ? "" : document.getElementById("cambio-descripcion").value.trim();
   const idContenedor = document.getElementById("cambio-contenedor").value.trim();
   const msg = document.getElementById("cambio-msg");
 
@@ -126,7 +140,11 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
       return;
     }
   }
-  if (!serialAnterior && !serialNuevo && !descripcion) {
+  if (modoContenedor && !idContenedor) {
+    mostrarMensaje(msg, "⚠️ Escribe el Id Contenedor (número o placa) o léelo con la cámara.", true);
+    return;
+  }
+  if (!modoContenedor && !serialAnterior && !serialNuevo && !descripcion) {
     mostrarMensaje(msg, "⚠️ Cuéntanos al menos algo: un serial o una descripción del cambio.", true);
     return;
   }
@@ -146,14 +164,14 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
   });
 
   btn.disabled = false;
-  btn.textContent = "Enviar cambio";
+  btn.textContent = modoContenedor ? "Enviar contenedor" : "Enviar cambio";
 
   if (error) {
     mostrarMensaje(msg, "❌ " + error.message, true);
     return;
   }
 
-  mostrarMensaje(msg, "✅ Cambio reportado. Lo revisaremos y actualizaremos el sistema.", false);
+  mostrarMensaje(msg, modoContenedor ? "✅ Contenedor registrado. Lo revisaremos y lo asociaremos." : "✅ Cambio reportado. Lo revisaremos y actualizaremos el sistema.", false);
   document.getElementById("cambio-mc").value = "";
   document.getElementById("cambio-contenedor").value = "";
   document.getElementById("cambio-serial-anterior").value = "";

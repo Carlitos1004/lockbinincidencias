@@ -32,6 +32,7 @@
   <div class="tabs-vista" style="margin-top:16px;">
     <button id="tab-fallas-btn" class="tab-vista-btn tab-vista-activa">🚨 Reportes de fallas</button>
     <button id="tab-cambios-btn" class="tab-vista-btn">🔧 Cambios reportados</button>
+    <button id="tab-contenedores-btn" class="tab-vista-btn">📦 Contenedores asociados</button>
   </div>
 
   <!-- ================= REPORTES DE FALLAS ================= -->
@@ -49,6 +50,24 @@
     <table class="tabla-revision" id="tabla-fallas-cliente">
       <thead><tr><th>Fecha</th><th>Cliente</th><th>Módulo</th><th>Mensaje</th><th>Estado</th><th style="width:220px;"></th></tr></thead>
       <tbody id="fallas-cliente-tbody"><tr><td colspan="6">Cargando...</td></tr></tbody>
+    </table>
+  </div>
+
+  <!-- ================= CONTENEDORES ASOCIADOS ================= -->
+  <div id="vista-contenedores-box" hidden>
+    <p style="margin:12px 0 0;font-size:.9rem;">Lo que los clientes anotan en «Solo asociar contenedor»: un MC con su Id Contenedor. No es ningún cambio de componente. Para aceptar el número, ve a <a href="contenedores.html">Contenedores</a> → «Números de contenedor propuestos por clientes».</p>
+    <div class="materiales-controles" style="margin-top:12px;">
+      <input type="text" id="filtro-cont-cliente" placeholder="Filtrar por cliente...">
+      <select id="filtro-cont-estado">
+        <option value="">Todos los estados</option>
+        <option value="Nueva">Nueva</option>
+        <option value="Vista">Vista</option>
+      </select>
+      <button type="button" id="btn-todos-vistos-cont" class="btn-secundario">✔ Marcar todos como vistos</button>
+    </div>
+    <table class="tabla-revision">
+      <thead><tr><th>Fecha</th><th>Cliente</th><th>Módulo</th><th>Id Contenedor</th><th>Estado</th><th style="width:160px;"></th></tr></thead>
+      <tbody id="cont-mgr-tbody"><tr><td colspan="6">Cargando...</td></tr></tbody>
     </table>
   </div>
 
