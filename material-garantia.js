@@ -39,7 +39,7 @@
     cargando = true;
     try {
       const comp = await traer("componentes_retirados",
-        "id, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, vandalismo, garantia_cliente, excluir_materiales, repo_fecha_entrega",
+        "id, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, reparacion, vandalismo, garantia_cliente, excluir_materiales, repo_fecha_entrega",
         q => q.order("id"));
       let lineasPres = [], entregas = [], itemsEntrega = [], equipos = [];
       try { lineasPres = await traer("presupuesto_lineas", "componente_id, m_control, tipo_componente, alcance, id_ot"); } catch (e) {}
@@ -66,7 +66,8 @@
         return instalPorMC[r.m_control] || null;
       }
 
-      filasMg = comp.filter(r => !r.excluir_materiales).map(r => {
+      // Solo cambios en calle reales: con OT, y sin los registros históricos de AMMI (importados o añadidos a mano), que no llevan OT ni material nuevo
+      filasMg = comp.filter(r => !r.excluir_materiales && r.id_ot && !/^Registro histórico/i.test(String(r.reparacion || ""))).map(r => {
         const pres = lineasPres.find(l => (l.componente_id != null && String(l.componente_id) === String(r.id)) ||
           (l.m_control === r.m_control && l.id_ot === r.id_ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo")));
         if (pres) return null;                                                     // con presupuesto: no es garantía
