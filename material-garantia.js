@@ -10,7 +10,7 @@
     garantia:   { txt: "🛡️ Garantía", fondo: "" },
     fuera:      { txt: "⚫ Fuera de plazo (> 24 m) · asumida", fondo: "#ececec" },
     vandalismo: { txt: "🚨 Marcada vandalismo / sin garantía · sin presupuesto", fondo: "#fdeaea" },
-    sinfallo:   { txt: "🔁 Retirada sin fallo (pieza OK)", fondo: "#f1f7ee" }
+    sinserial:  { txt: "❓ Sin serial nuevo anotado", fondo: "#fffbe6" }
   };
   let filasMg = [], vista = [], cargado = false, cargando = false, clienteSel = "";
 
@@ -41,16 +41,14 @@
       const comp = await traer("componentes_retirados",
         "id, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, vandalismo, garantia_cliente, excluir_materiales, repo_fecha_entrega",
         q => q.order("id"));
-      let lineasPres = [], bateriasOk = [], entregas = [], itemsEntrega = [], equipos = [];
+      let lineasPres = [], entregas = [], itemsEntrega = [], equipos = [];
       try { lineasPres = await traer("presupuesto_lineas", "componente_id, m_control, tipo_componente, alcance, id_ot"); } catch (e) {}
-      try { bateriasOk = await traer("reposicion_equipos", "id_ot, m_control, bateria_ok", q => q.eq("bateria_ok", true)); } catch (e) {}
       try {
         entregas = await traer("entregas_cliente", "id, fecha");
         itemsEntrega = await traer("entregas_cliente_items", "entrega_id, serial", q => q.eq("tipo", "Batería"));
       } catch (e) {}
       try { equipos = await traer("equipos", "m_control, fecha_instalacion"); } catch (e) {}
 
-      const okReut = new Set(bateriasOk.map(b => b.id_ot + "|" + b.m_control));
       const fechaEntrega = Object.fromEntries(entregas.map(e => [e.id, e.fecha]));
       const entregaPorSerial = {};
       itemsEntrega.forEach(i => { if (fechaEntrega[i.entrega_id]) entregaPorSerial[norm(i.serial)] = fechaEntrega[i.entrega_id]; });
@@ -73,12 +71,10 @@
           (l.m_control === r.m_control && l.id_ot === r.id_ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo")));
         if (pres) return null;                                                     // con presupuesto: no es garantía
         const esBat = /bater/i.test(r.tipo_componente || "");
-        const sinFallo = /^✓\s*Equipo OK/.test(String(r.destino || "")) || okReut.has(r.id_ot + "|" + r.m_control);
         let dias = null;
         if (esBat) { const i = inicioBateria(r); if (i) dias = Math.max(0, Math.round((new Date(r.fecha) - new Date(i)) / 86400000)); }
         let motivo = "garantia";
         if (r.vandalismo || r.garantia_cliente === "NO") motivo = "vandalismo";
-        else if (sinFallo && r.tipo_componente !== "Batería Recargable") motivo = "sinfallo";
         else if (dias != null && dias / DIAS_MES >= MESES_VIDA) motivo = "fuera";
         return { fecha: r.fecha, tipo: r.tipo_componente || "—", cliente: r.cliente, mc: r.m_control, retirado: r.serial_retirado, nuevo: r.serial_nuevo,
                  motivo, idOt: r.id_ot, duracion: dias != null ? textoDuracion(dias) : "" };
@@ -116,30 +112,30 @@
     const cuenta = k => enRango.filter(f => f.motivo === k).length;
     const tarjeta = (n, txt, k) => `<div class="tarjeta-resumen" data-motivo="${k}" style="cursor:pointer;"><strong>${n}</strong><span>${txt}</span></div>`;
     $("mg-resumen").innerHTML =
-      tarjeta(enRango.length, "📦 Piezas entregadas sin presupuesto", "todos") +
-      tarjeta(cuenta("garantia"), "🛡️ En garantía", "garantia") +
-      tarjeta(cuenta("fuera"), "⚫ Fuera de plazo (asumidas)", "fuera") +
-      tarjeta(cuenta("vandalismo"), "🚨 Marcadas vandalismo", "vandalismo") +
-      tarjeta(cuenta("sinfallo"), "🔁 Retiradas sin fallo", "sinfallo");
+      tarjeta(enRango.length, "📦 Materiales usados (sin presupuesto)", "todos") +
+      tarjeta(cuenta("garantia"), "🛡️ Dentro de plazo", "garantia") +
+      tarjeta(cuenta("fuera"), "⚫ Fuera de plazo (asumidos)", "fuera") +
+      tarjeta(cuenta("vandalismo"), "🚨 Marcados vandalismo", "vandalismo") +
+      tarjeta(enRango.filter(f => !f.nuevo).length, "❓ Sin serial nuevo anotado", "sinserial");
     document.querySelectorAll("#mg-resumen [data-motivo]").forEach(t => t.addEventListener("click", () => {
       const sel = $("mg-motivo");
       sel.value = t.dataset.motivo === "todos" || sel.value === t.dataset.motivo ? "" : t.dataset.motivo;
       render();
     }));
     const agrupa = (lista, clave) => { const o = {}; lista.forEach(f => { const k = clave(f); o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
-    const tablita = (cab, datos) => datos.length ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>${cab}</th><th>Piezas</th></tr></thead><tbody>${datos.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
-    $("mg-izq").innerHTML = tablita("Tipo de componente", agrupa(enRango, f => f.tipo));
+    const tablita = (cab, datos) => datos.length ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>${cab}</th><th>Usados</th></tr></thead><tbody>${datos.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
+    $("mg-izq").innerHTML = tablita("Material usado por tipo", agrupa(enRango, f => f.tipo));
     const filasCli = agrupa(base, claveCli);                                       // la lista no se recorta al elegir un cliente
     $("mg-der").innerHTML = filasCli.length
-      ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>Cliente <small>(pulsa para filtrar)</small></th><th>Piezas</th></tr></thead><tbody>${filasCli.map(([k, n]) =>
+      ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>Cliente <small>(pulsa para filtrar)</small></th><th>Usados</th></tr></thead><tbody>${filasCli.map(([k, n]) =>
           `<tr class="mg-cli-fila" data-cli="${esc(k)}" style="cursor:pointer;${k === clienteSel ? "background:#e3efd0;font-weight:600;" : ""}"><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
-    vista = enRango.filter(f => !motivoSel || f.motivo === motivoSel).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
-    $("mg-contador").textContent = `${vista.length} de ${enRango.length} piezas en el rango` + (clienteSel ? ` · cliente: ${clienteSel}` : "");
+    vista = enRango.filter(f => !motivoSel || (motivoSel === "sinserial" ? !f.nuevo : f.motivo === motivoSel)).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+    $("mg-contador").textContent = `${vista.length} de ${enRango.length} materiales en el rango` + (clienteSel ? ` · cliente: ${clienteSel}` : "");
     $("tbody-mg").innerHTML = vista.length ? vista.map(f => `
       <tr style="background:${MOTIVOS[f.motivo].fondo}">
         <td>${fmtFecha(f.fecha)}</td><td>${esc(f.tipo)}</td><td>${esc(f.cliente || "—")}</td>
         <td>${esc(f.mc || "—")}</td>
-        <td class="celda-mono">${esc(f.retirado || "—")}</td><td class="celda-mono">${esc(f.nuevo || "—")}</td>
+        <td class="celda-mono"><strong>${esc(f.nuevo || "—")}</strong></td><td class="celda-mono">${esc(f.retirado || "—")}</td>
         <td>${f.duracion || "—"}</td><td>${MOTIVOS[f.motivo].txt}</td>
         <td>${f.idOt ? `<a href="ot-detalle.html?ot=${esc(f.idOt)}">${esc(f.idOt)}</a>` : "—"}</td>
       </tr>`).join("") : `<tr><td colspan="9">Ninguna en este rango.</td></tr>`;
@@ -154,8 +150,8 @@
     render();
   });
   $("mg-copiar").addEventListener("click", async e => {
-    const cab = ["Fecha cambio", "Tipo", "Cliente", "MC", "Serial retirado", "Serial nuevo entregado", "Duración", "Motivo", "OT"];
-    const txt = [cab, ...vista.map(f => [fmtFecha(f.fecha), f.tipo, f.cliente || "", f.mc || "", f.retirado || "", f.nuevo || "", f.duracion || "", MOTIVOS[f.motivo].txt, f.idOt || ""])].map(r => r.join("\t")).join("\n");
+    const cab = ["Fecha cambio", "Tipo", "Cliente", "MC", "Serial nuevo (material usado)", "Serial retirado", "Duración", "Motivo", "OT"];
+    const txt = [cab, ...vista.map(f => [fmtFecha(f.fecha), f.tipo, f.cliente || "", f.mc || "", f.nuevo || "", f.retirado || "", f.duracion || "", MOTIVOS[f.motivo].txt, f.idOt || ""])].map(r => r.join("\t")).join("\n");
     try { await navigator.clipboard.writeText(txt); e.target.textContent = "✅ Copiado"; } catch { e.target.textContent = "No se pudo copiar"; }
     setTimeout(() => { e.target.textContent = "📋 Copiar lista"; }, 2000);
   });

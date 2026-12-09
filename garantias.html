@@ -27,7 +27,7 @@
 
   <div class="tabs-vista">
     <button id="tab-ot-btn" class="tab-vista-btn tab-vista-activa">🛡️ Garantías por OT</button>
-    <button id="tab-mg-btn" class="tab-vista-btn">📦 Material por garantía</button>
+    <button id="tab-mg-btn" class="tab-vista-btn">📦 Material usado por garantía</button>
   </div>
 
   <div id="vista-ot-box">
@@ -72,7 +72,7 @@
   </div>
 
   <div id="vista-mg-box" hidden>
-    <p style="margin:0 0 10px;">Histórico de <strong>todo el material entregado en cambios en calle sin presupuesto</strong> (baterías, módulos, lectores, cierres…). Se considera entregado por garantía aunque ya estuviera fuera de plazo: la empresa lo asume. Filtra por cliente y por la fecha del cambio. Las piezas que el cliente retiró por su cuenta no cuentan.</p>
+    <p style="margin:0 0 10px;">Histórico del <strong>material usado en los cambios en calle sin presupuesto</strong> (baterías, módulos, lectores, cierres…): cada fila es una pieza nueva que salió de aquí para sustituir a otra. Se considera entregada por garantía aunque la pieza retirada ya estuviera fuera de plazo: la empresa lo asume. Filtra por cliente y por la fecha del cambio. Lo que el cliente retiró por su cuenta no cuenta.</p>
     <div class="materiales-controles">
       <label>Desde <input type="date" id="mg-desde"></label>
       <label>Hasta <input type="date" id="mg-hasta"></label>
@@ -94,7 +94,7 @@
       <aside id="mg-izq"></aside>
       <div class="scroll-x-tabla">
         <table class="tabla-revision">
-          <thead><tr><th>Cambio</th><th>Tipo</th><th>Cliente</th><th>MC</th><th>Serial retirado</th><th>Serial nuevo entregado</th><th>Duración</th><th>Motivo</th><th>OT</th></tr></thead>
+          <thead><tr><th>Cambio</th><th>Tipo</th><th>Cliente</th><th>MC</th><th>Serial nuevo (material usado)</th><th>Serial retirado</th><th>Duración del retirado</th><th>Motivo</th><th>OT</th></tr></thead>
           <tbody id="tbody-mg"><tr><td colspan="9">Cargando...</td></tr></tbody>
         </table>
       </div>
