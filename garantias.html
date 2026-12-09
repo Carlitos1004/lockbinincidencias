@@ -25,6 +25,12 @@
 <div class="panel-body panel-body-ancho">
   <a href="cierre-control.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver a Cierre y Control</a>
 
+  <div class="tabs-vista">
+    <button id="tab-ot-btn" class="tab-vista-btn tab-vista-activa">🛡️ Garantías por OT</button>
+    <button id="tab-mg-btn" class="tab-vista-btn">📦 Material por garantía</button>
+  </div>
+
+  <div id="vista-ot-box">
   <div class="tabla-garantias-wrap">
     <table class="tabla-revision" id="tabla-garantias">
       <thead>
@@ -63,7 +69,45 @@
       </tbody>
     </table>
   </div>
+  </div>
+
+  <div id="vista-mg-box" hidden>
+    <p style="margin:0 0 10px;">Histórico de <strong>todo el material entregado en cambios en calle sin presupuesto</strong> (baterías, módulos, lectores, cierres…). Se considera entregado por garantía aunque ya estuviera fuera de plazo: la empresa lo asume. Filtra por cliente y por la fecha del cambio. Las piezas que el cliente retiró por su cuenta no cuentan.</p>
+    <div class="materiales-controles">
+      <label>Desde <input type="date" id="mg-desde"></label>
+      <label>Hasta <input type="date" id="mg-hasta"></label>
+      <button type="button" class="btn-sec" data-mgrango="mes">Este mes</button>
+      <button type="button" class="btn-sec" data-mgrango="mespas">Mes pasado</button>
+      <button type="button" class="btn-sec" data-mgrango="trim">Este trimestre</button>
+      <button type="button" class="btn-sec" data-mgrango="anio">Este año</button>
+      <button type="button" class="btn-sec" data-mgrango="todo">Todo</button>
+    </div>
+    <div class="materiales-controles">
+      <select id="mg-tipo"></select>
+      <input type="text" id="mg-cliente" placeholder="Cliente...">
+      <select id="mg-motivo"></select>
+      <button type="button" class="btn-sec" id="mg-copiar">📋 Copiar lista</button>
+      <span id="mg-contador" style="align-self:center;font-size:.9rem;color:var(--gris-500);"></span>
+    </div>
+    <div id="mg-resumen" class="resumen-cliente"></div>
+    <div class="mg-grid">
+      <aside id="mg-izq"></aside>
+      <div class="scroll-x-tabla">
+        <table class="tabla-revision">
+          <thead><tr><th>Cambio</th><th>Tipo</th><th>Cliente</th><th>MC</th><th>Serial retirado</th><th>Serial nuevo entregado</th><th>Duración</th><th>Motivo</th><th>OT</th></tr></thead>
+          <tbody id="tbody-mg"><tr><td colspan="9">Cargando...</td></tr></tbody>
+        </table>
+      </div>
+      <aside id="mg-der"></aside>
+    </div>
+  </div>
 </div>
+
+<style>
+.mg-grid { display: grid; grid-template-columns: 250px minmax(0, 1fr) 250px; gap: 18px; align-items: start; margin-top: 12px; }
+.mg-grid aside { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow-y: auto; }
+@media (max-width: 1100px) { .mg-grid { grid-template-columns: 1fr; } .mg-grid aside { position: static; max-height: none; } }
+</style>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
@@ -71,6 +115,7 @@
 <script src="sesion.js"></script>
 <script src="garantia-utils.js"></script>
 <script src="garantias.js"></script>
+<script src="material-garantia.js"></script>
 
 <footer class="footer-fv">
   <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="footer-fv-logo">

@@ -1,0 +1,173 @@
+// =========================================================================
+// MATERIAL ENTREGADO POR GARANTÍA (pestaña de garantias.html)
+// Regla: todo componente cambiado en calle (componentes_retirados) que NO tiene presupuesto se considera
+// entregado por garantía, aunque la batería ya estuviera fuera de plazo (> 24 m): la empresa lo asume.
+// Histórico filtrable por cliente y fechas. Se calcula al abrir la pestaña; no guarda nada aparte.
+// =========================================================================
+(function () {
+  const DIAS_MES = 30.4375, MESES_VIDA = 24;
+  const MOTIVOS = {
+    garantia:   { txt: "🛡️ Garantía", fondo: "" },
+    fuera:      { txt: "⚫ Fuera de plazo (> 24 m) · asumida", fondo: "#ececec" },
+    vandalismo: { txt: "🚨 Marcada vandalismo / sin garantía · sin presupuesto", fondo: "#fdeaea" },
+    sinfallo:   { txt: "🔁 Retirada sin fallo (pieza OK)", fondo: "#f1f7ee" }
+  };
+  let filasMg = [], vista = [], cargado = false, cargando = false, clienteSel = "";
+
+  const $ = id => document.getElementById(id);
+  const esc = t => { const d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; };
+  const fmtFecha = f => f ? new Date(f).toLocaleDateString("es-ES") : "—";
+  const aIso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const norm = s => String(s || "").trim().toUpperCase();
+  const textoDuracion = dias => { const m = Math.floor(dias / DIAS_MES), d = Math.round(dias - m * DIAS_MES); return (m ? m + " m " : "") + d + " d"; };
+
+  async function traer(tabla, columnas, filtro) {
+    let todas = [];
+    for (let d = 0; ; d += 1000) {
+      let q = supabaseClient.from(tabla).select(columnas).range(d, d + 999);
+      if (filtro) q = filtro(q);
+      const { data, error } = await q;
+      if (error) throw error;
+      todas = todas.concat(data || []);
+      if (!data || data.length < 1000) break;
+    }
+    return todas;
+  }
+
+  async function cargar() {
+    if (cargado || cargando) return;
+    cargando = true;
+    try {
+      const comp = await traer("componentes_retirados",
+        "id, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, vandalismo, garantia_cliente, excluir_materiales, repo_fecha_entrega",
+        q => q.order("id"));
+      let lineasPres = [], bateriasOk = [], entregas = [], itemsEntrega = [], equipos = [];
+      try { lineasPres = await traer("presupuesto_lineas", "componente_id, m_control, tipo_componente, alcance, id_ot"); } catch (e) {}
+      try { bateriasOk = await traer("reposicion_equipos", "id_ot, m_control, bateria_ok", q => q.eq("bateria_ok", true)); } catch (e) {}
+      try {
+        entregas = await traer("entregas_cliente", "id, fecha");
+        itemsEntrega = await traer("entregas_cliente_items", "entrega_id, serial", q => q.eq("tipo", "Batería"));
+      } catch (e) {}
+      try { equipos = await traer("equipos", "m_control, fecha_instalacion"); } catch (e) {}
+
+      const okReut = new Set(bateriasOk.map(b => b.id_ot + "|" + b.m_control));
+      const fechaEntrega = Object.fromEntries(entregas.map(e => [e.id, e.fecha]));
+      const entregaPorSerial = {};
+      itemsEntrega.forEach(i => { if (fechaEntrega[i.entrega_id]) entregaPorSerial[norm(i.serial)] = fechaEntrega[i.entrega_id]; });
+      const instalPorMC = Object.fromEntries(equipos.filter(e => e.m_control).map(e => [e.m_control, e.fecha_instalacion]));
+      const instalaciones = {};   // serial nuevo -> filas donde se instaló
+      comp.forEach(c => { const k = norm(c.serial_nuevo); if (k) (instalaciones[k] = instalaciones[k] || []).push(c); });
+
+      // Desde cuándo corría la batería retirada (misma prioridad que Control de Baterías)
+      function inicioBateria(r) {
+        const s = norm(r.serial_retirado);
+        if (entregaPorSerial[s]) return entregaPorSerial[s];
+        const previas = (instalaciones[s] || []).filter(c => new Date(c.fecha) <= new Date(r.fecha)).sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+        const reg = previas[previas.length - 1];
+        if (reg) return reg.repo_fecha_entrega || reg.fecha;
+        return instalPorMC[r.m_control] || null;
+      }
+
+      filasMg = comp.filter(r => !r.excluir_materiales).map(r => {
+        const pres = lineasPres.find(l => (l.componente_id != null && String(l.componente_id) === String(r.id)) ||
+          (l.m_control === r.m_control && l.id_ot === r.id_ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo")));
+        if (pres) return null;                                                     // con presupuesto: no es garantía
+        const esBat = /bater/i.test(r.tipo_componente || "");
+        const sinFallo = /^✓\s*Equipo OK/.test(String(r.destino || "")) || okReut.has(r.id_ot + "|" + r.m_control);
+        let dias = null;
+        if (esBat) { const i = inicioBateria(r); if (i) dias = Math.max(0, Math.round((new Date(r.fecha) - new Date(i)) / 86400000)); }
+        let motivo = "garantia";
+        if (r.vandalismo || r.garantia_cliente === "NO") motivo = "vandalismo";
+        else if (sinFallo && r.tipo_componente !== "Batería Recargable") motivo = "sinfallo";
+        else if (dias != null && dias / DIAS_MES >= MESES_VIDA) motivo = "fuera";
+        return { fecha: r.fecha, tipo: r.tipo_componente || "—", cliente: r.cliente, mc: r.m_control, retirado: r.serial_retirado, nuevo: r.serial_nuevo,
+                 motivo, idOt: r.id_ot, duracion: dias != null ? textoDuracion(dias) : "" };
+      }).filter(Boolean);
+
+      cargado = true;
+      $("mg-tipo").innerHTML = '<option value="">Todos los tipos</option>' + [...new Set(filasMg.map(f => f.tipo))].sort().map(t => `<option>${esc(t)}</option>`).join("");
+      $("mg-motivo").innerHTML = '<option value="">Todos los motivos</option>' + Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}">${v.txt}</option>`).join("");
+      rango("anio");
+    } catch (err) {
+      $("tbody-mg").innerHTML = `<tr><td colspan="9">Error: ${esc(err.message)}</td></tr>`;
+    }
+    cargando = false;
+  }
+
+  function rango(k) {
+    const h = new Date(); let d = null, a = h;
+    if (k === "mes") d = new Date(h.getFullYear(), h.getMonth(), 1);
+    else if (k === "mespas") { d = new Date(h.getFullYear(), h.getMonth() - 1, 1); a = new Date(h.getFullYear(), h.getMonth(), 0); }
+    else if (k === "trim") d = new Date(h.getFullYear(), Math.floor(h.getMonth() / 3) * 3, 1);
+    else if (k === "anio") d = new Date(h.getFullYear(), 0, 1);
+    else a = null;                                                                 // "todo": sin límites
+    $("mg-desde").value = d ? aIso(d) : "";
+    $("mg-hasta").value = a ? aIso(a) : "";
+    render();
+  }
+
+  function render() {
+    const desde = $("mg-desde").value, hasta = $("mg-hasta").value, tipo = $("mg-tipo").value, motivoSel = $("mg-motivo").value;
+    const cli = $("mg-cliente").value.trim().toLowerCase();
+    if (cli) clienteSel = "";
+    const claveCli = f => (f.cliente || "—").trim().toUpperCase();
+    const base = filasMg.filter(f => { const d = String(f.fecha).slice(0, 10); return (!desde || d >= desde) && (!hasta || d <= hasta) && (!tipo || f.tipo === tipo); });
+    const enRango = base.filter(f => clienteSel ? claveCli(f) === clienteSel : (!cli || (f.cliente || "").toLowerCase().includes(cli)));
+    const cuenta = k => enRango.filter(f => f.motivo === k).length;
+    const tarjeta = (n, txt, k) => `<div class="tarjeta-resumen" data-motivo="${k}" style="cursor:pointer;"><strong>${n}</strong><span>${txt}</span></div>`;
+    $("mg-resumen").innerHTML =
+      tarjeta(enRango.length, "📦 Piezas entregadas sin presupuesto", "todos") +
+      tarjeta(cuenta("garantia"), "🛡️ En garantía", "garantia") +
+      tarjeta(cuenta("fuera"), "⚫ Fuera de plazo (asumidas)", "fuera") +
+      tarjeta(cuenta("vandalismo"), "🚨 Marcadas vandalismo", "vandalismo") +
+      tarjeta(cuenta("sinfallo"), "🔁 Retiradas sin fallo", "sinfallo");
+    document.querySelectorAll("#mg-resumen [data-motivo]").forEach(t => t.addEventListener("click", () => {
+      const sel = $("mg-motivo");
+      sel.value = t.dataset.motivo === "todos" || sel.value === t.dataset.motivo ? "" : t.dataset.motivo;
+      render();
+    }));
+    const agrupa = (lista, clave) => { const o = {}; lista.forEach(f => { const k = clave(f); o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+    const tablita = (cab, datos) => datos.length ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>${cab}</th><th>Piezas</th></tr></thead><tbody>${datos.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
+    $("mg-izq").innerHTML = tablita("Tipo de componente", agrupa(enRango, f => f.tipo));
+    const filasCli = agrupa(base, claveCli);                                       // la lista no se recorta al elegir un cliente
+    $("mg-der").innerHTML = filasCli.length
+      ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>Cliente <small>(pulsa para filtrar)</small></th><th>Piezas</th></tr></thead><tbody>${filasCli.map(([k, n]) =>
+          `<tr class="mg-cli-fila" data-cli="${esc(k)}" style="cursor:pointer;${k === clienteSel ? "background:#e3efd0;font-weight:600;" : ""}"><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
+    vista = enRango.filter(f => !motivoSel || f.motivo === motivoSel).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+    $("mg-contador").textContent = `${vista.length} de ${enRango.length} piezas en el rango` + (clienteSel ? ` · cliente: ${clienteSel}` : "");
+    $("tbody-mg").innerHTML = vista.length ? vista.map(f => `
+      <tr style="background:${MOTIVOS[f.motivo].fondo}">
+        <td>${fmtFecha(f.fecha)}</td><td>${esc(f.tipo)}</td><td>${esc(f.cliente || "—")}</td>
+        <td>${esc(f.mc || "—")}</td>
+        <td class="celda-mono">${esc(f.retirado || "—")}</td><td class="celda-mono">${esc(f.nuevo || "—")}</td>
+        <td>${f.duracion || "—"}</td><td>${MOTIVOS[f.motivo].txt}</td>
+        <td>${f.idOt ? `<a href="ot-detalle.html?ot=${esc(f.idOt)}">${esc(f.idOt)}</a>` : "—"}</td>
+      </tr>`).join("") : `<tr><td colspan="9">Ninguna en este rango.</td></tr>`;
+  }
+
+  ["mg-desde", "mg-hasta", "mg-tipo", "mg-cliente", "mg-motivo"].forEach(id => $(id).addEventListener("input", render));
+  document.querySelectorAll("[data-mgrango]").forEach(b => b.addEventListener("click", () => rango(b.dataset.mgrango)));
+  $("mg-der").addEventListener("click", ev => {
+    const tr = ev.target.closest(".mg-cli-fila"); if (!tr) return;
+    clienteSel = clienteSel === tr.dataset.cli ? "" : tr.dataset.cli;              // volver a pulsarlo lo quita
+    $("mg-cliente").value = "";
+    render();
+  });
+  $("mg-copiar").addEventListener("click", async e => {
+    const cab = ["Fecha cambio", "Tipo", "Cliente", "MC", "Serial retirado", "Serial nuevo entregado", "Duración", "Motivo", "OT"];
+    const txt = [cab, ...vista.map(f => [fmtFecha(f.fecha), f.tipo, f.cliente || "", f.mc || "", f.retirado || "", f.nuevo || "", f.duracion || "", MOTIVOS[f.motivo].txt, f.idOt || ""])].map(r => r.join("\t")).join("\n");
+    try { await navigator.clipboard.writeText(txt); e.target.textContent = "✅ Copiado"; } catch { e.target.textContent = "No se pudo copiar"; }
+    setTimeout(() => { e.target.textContent = "📋 Copiar lista"; }, 2000);
+  });
+
+  // Pestañas de la página
+  function pestana(cual) {
+    $("vista-ot-box").hidden = cual !== "ot";
+    $("vista-mg-box").hidden = cual !== "mg";
+    $("tab-ot-btn").classList.toggle("tab-vista-activa", cual === "ot");
+    $("tab-mg-btn").classList.toggle("tab-vista-activa", cual === "mg");
+    if (cual === "mg") cargar();
+  }
+  $("tab-ot-btn").addEventListener("click", () => pestana("ot"));
+  $("tab-mg-btn").addEventListener("click", () => pestana("mg"));
+})();
