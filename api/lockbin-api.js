@@ -429,9 +429,15 @@ async function capturarLecturas() {
     tanda.forEach(t => { todos = todos.concat(t.items); });
   }
   const nombreCli = e => e.customerName || e.deviceCustomerName || "";
-  const mios = todos.filter(e => e.serialBoard && vigilados.has(normCliente(nombreCli(e))));
-  const encontrados = new Set(mios.map(e => normCliente(nombreCli(e))));
-  const clientesSinEquipos = [...vigilados].filter(c => !encontrados.has(c));
+  // Coincide si el nombre de la plataforma es igual al vigilado o lo contiene (p. ej. «AYTO. DE URDULIZ» contiene «URDULIZ»)
+  const vigLista = [...vigilados];
+  const clienteVigilado = e => { const n = normCliente(nombreCli(e)); return vigLista.find(v => n === v || n.includes(v)) || null; };
+  const mios = todos.filter(e => e.serialBoard && clienteVigilado(e));
+  const encontrados = new Set(mios.map(clienteVigilado));
+  const clientesSinEquipos = vigLista.filter(c => !encontrados.has(c));
+  // Ayuda para corregir nombres: los clientes de la plataforma que se parecen a los que no han coincidido
+  const nombresPlataforma = [...new Set(todos.map(nombreCli).filter(Boolean))].sort();
+  const parecidos = clientesSinEquipos.length ? nombresPlataforma.filter(n => clientesSinEquipos.some(c => normCliente(n).slice(0, 4) === c.slice(0, 4))).slice(0, 30) : [];
 
   // 2) Lecturas (sin duplicar dentro del envío)
   const filas = new Map();
@@ -475,7 +481,7 @@ async function capturarLecturas() {
     await sbServicio("bateria_estado?on_conflict=mc", { method: "POST", body: estados.slice(i, i + 500), prefer: "resolution=merge-duplicates,return=minimal" });
   }
   const cuenta = k => estados.filter(x => x.estado === k).length;
-  return { equipos: mios.length, lecturas: lista.length, alarma: cuenta("alarma"), vigilar: cuenta("vigilar"), sin_lectura: cuenta("sin_lectura"), sin_datos: cuenta("sin_datos"), ok: cuenta("ok"), clientesSinEquipos, ejecutadoEn: ahora.toISOString() };
+  return { equipos: mios.length, lecturas: lista.length, alarma: cuenta("alarma"), vigilar: cuenta("vigilar"), sin_lectura: cuenta("sin_lectura"), sin_datos: cuenta("sin_datos"), ok: cuenta("ok"), clientesSinEquipos, nombresParecidos: parecidos, totalEquiposPlataforma: todos.length, totalClientesPlataforma: nombresPlataforma.length, ejecutadoEn: ahora.toISOString() };
 }
 
 module.exports = async (req, res) => {
