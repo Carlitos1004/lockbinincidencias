@@ -248,7 +248,7 @@ function pintarDetalle() {
   const sorted = [...ls].sort((a, b) => a.m_control.localeCompare(b.m_control) || (a.tipo_componente || "").localeCompare(b.tipo_componente || ""));
   document.getElementById("tbody-lineas").innerHTML = sorted.length ? sorted.map(l => `
     <tr data-id="${l.id}">
-      <td>${esc(l.m_control)}</td><td>${esc(l.tipo_componente || "—")}</td>
+      <td>${esc(l.m_control)}</td><td>${esc(l.tipo_componente || "—")}${l.alcance === "Equipo completo" ? '<br><small>🔄 cubre todo el equipo</small>' : ""}</td>
       <td><select class="sel-alcance">
         <option value="Pieza" ${l.alcance !== "Equipo completo" ? "selected" : ""}>Solo la pieza</option>
         <option value="Equipo completo" ${l.alcance === "Equipo completo" ? "selected" : ""}>🔄 Equipo completo</option>
@@ -275,12 +275,25 @@ function pintarDetalle() {
   }));
   document.querySelectorAll(".sel-alcance").forEach(sel => sel.addEventListener("change", async () => {
     const id = sel.closest("tr").dataset.id;
+    const l = (lineasPorOrden[ordenActual] || []).find(x => x.id === id);
+    // Al pasar a «Equipo completo», esa línea ya cubre todo el equipo: se quitan las demás líneas del mismo MC en esta orden
+    if (sel.value === "Equipo completo" && l) {
+      const hermanas = (lineasPorOrden[ordenActual] || []).filter(x => x.m_control === l.m_control && x.id !== id);
+      if (hermanas.length) {
+        const tipos = hermanas.map(x => x.tipo_componente || "pieza").join(", ");
+        if (!confirm(`El equipo ${l.m_control} se cambia completo, así que ya no hacen falta las otras ${hermanas.length} línea(s) de este equipo en la orden (${tipos}).\n\n¿Quitarlas de la orden?`)) { sel.value = l.alcance === "Equipo completo" ? "Equipo completo" : "Pieza"; return; }
+        const { error: errDel } = await supabaseClient.from("presupuesto_lineas").delete().in("id", hermanas.map(x => x.id));
+        if (errDel) { alert("No se pudieron quitar las otras líneas: " + errDel.message); sel.value = "Pieza"; return; }
+        const quitadas = new Set(hermanas.map(x => x.id));
+        lineasPorOrden[ordenActual] = (lineasPorOrden[ordenActual] || []).filter(x => !quitadas.has(x.id));
+      }
+    }
     const { error } = await supabaseClient.from("presupuesto_lineas").update({ alcance: sel.value }).eq("id", id);
     if (error) { alert("No se pudo guardar: " + error.message + "\n(¿Corriste el SQL 86?)"); return; }
-    const l = (lineasPorOrden[ordenActual] || []).find(x => x.id === id); if (l) l.alcance = sel.value;
+    if (l) l.alcance = sel.value;
     await cargarInfoReposicion();
     await sincronizarReposicion(ordenes.find(x => x.id === ordenActual));
-    pintarDetalle(); renderLista();
+    pintarDetalle(); renderLista(); cargarDisponibles();
   }));
   document.querySelectorAll(".btn-quitar-lin").forEach(b => b.addEventListener("click", async () => {
     const id = b.closest("tr").dataset.id;
@@ -418,7 +431,8 @@ async function cargarDisponibles() {
     lista.push({ id: "N" + n.id, clave: "N" + n.id, m_control: n.mc, tipo_componente: "Equipo completo", serial_retirado: null, id_ot: null,
       cliente_ef: n.cliente || clienteDeMc[n.mc] || "", cliente_original: null, destino: "📝 Nota de equipo: " + resumen });
   });
-  lista.forEach(c => { c.usadaEn = usadaEn[c.clave] || (c.clave[0] === "N" ? completoEn[c.m_control] : null) || null; });
+  // Si el equipo ya va completo en alguna orden, ninguna de sus piezas se puede volver a añadir
+  lista.forEach(c => { c.usadaEn = usadaEn[c.clave] || completoEn[c.m_control] || null; });
   disponibles = lista.sort((a, b) => a.m_control.localeCompare(b.m_control));
   renderDisponibles();
 }
