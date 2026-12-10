@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LockBin — Vigilancia de baterías</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/favicon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+.vb-chips { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.vb-chip { background:#eef3ee; border:1px solid #c9d8c9; border-radius:16px; padding:4px 10px; font-size:13px; display:inline-flex; gap:6px; align-items:center; }
+.vb-chip.off { opacity:.5; }
+.vb-chip button { border:0; background:none; cursor:pointer; font-size:14px; padding:0; }
+.vb-resumen { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:14px 0; }
+@media (max-width:700px){ .vb-resumen{grid-template-columns:repeat(2,1fr);} }
+.vb-card { border-radius:10px; padding:12px; text-align:center; background:#f4f6f4; border:2px solid transparent; cursor:pointer; }
+.vb-card strong { display:block; font-size:28px; }
+.vb-card.sel { border-color:#333; }
+.vb-alarma { background:#fdeaea; } .vb-vigilar { background:#fff4d6; } .vb-sin { background:#ececec; } .vb-ok { background:#e6f4e6; }
+.vb-tag { padding:2px 8px; border-radius:10px; font-size:12px; font-weight:600; white-space:nowrap; }
+.vb-tabla-wrap { overflow-x:auto; }
+.vb-detalle td { background:#fafafa; }
+.vb-msg { margin:8px 0; font-size:14px; }
+.vb-barra { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:8px 0; }
+</style>
+</head>
+<body>
+
+<div class="panel-header">
+  <div class="panel-header-marca">
+    <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="panel-logo-fv">
+    <h1>Vigilancia de baterías</h1>
+  </div>
+  <button id="logout-btn">Cerrar sesión</button>
+</div>
+
+<div class="panel-body panel-body-ancho">
+  <a href="cierre-control.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver a Cierre y Control</a>
+
+  <p class="vb-msg">Se leen cada día las lecturas de batería de los equipos de los clientes vigilados y se comparan con la evolución de cada batería. Si una cae respecto a su propio nivel normal, salta el aviso <b>Vigilar</b> y después la <b>Alarma</b>. Los umbrales son provisionales y se irán afinando con los datos.</p>
+
+  <div class="vb-barra">
+    <button id="vb-leer" class="btn-primario">🔄 Leer ahora</button>
+    <span id="vb-estado" class="vb-msg"></span>
+  </div>
+
+  <details>
+    <summary><b>Clientes vigilados</b></summary>
+    <div id="vb-chips" class="vb-chips"></div>
+    <div class="vb-barra">
+      <input type="text" id="vb-nuevo" placeholder="Cliente (tal como sale en la plataforma), p. ej. LEMOIZ">
+      <button id="vb-add">Añadir</button>
+    </div>
+  </details>
+
+  <div class="vb-resumen" id="vb-resumen"></div>
+
+  <div class="vb-barra">
+    <input type="text" id="vb-texto" placeholder="Buscar MC, cliente o serial de batería…">
+    <select id="vb-cliente"><option value="">Todos los clientes</option></select>
+  </div>
+
+  <div class="vb-tabla-wrap">
+    <table class="tabla-revision" id="vb-tabla">
+      <thead><tr><th>Estado</th><th>MC</th><th>Cliente</th><th>Batería</th><th>Modelo</th><th>Nivel normal</th><th>Último</th><th>Caída</th><th>Última lectura</th><th>Motivo</th></tr></thead>
+      <tbody id="vb-cuerpo"><tr><td colspan="10">Cargando…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>const ROL_ESPERADO = "manager";</script>
+<script src="sesion.js"></script>
+<script src="vigilancia-core.js"></script>
+<script src="vigilancia-baterias.js"></script>
+
+<footer class="footer-fv">
+  <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="footer-fv-logo">
+  <span>Un producto de Formato Verde</span>
+</footer>
+</body>
+</html>

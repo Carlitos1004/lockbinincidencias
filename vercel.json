@@ -1,0 +1,4 @@
+{
+  "functions": { "api/lockbin-api.js": { "maxDuration": 60 } },
+  "crons": [ { "path": "/api/lockbin-api?accion=capturar_lecturas", "schedule": "30 8 * * *" } ]
+}

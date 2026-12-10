@@ -31,6 +31,16 @@ async function cargarDashboard() {
   if (equiposConAlarma > 0) contenedores[1]?.classList.add("tarjeta-alerta");
   if (componentesPendientes > 0) contenedores[2]?.classList.add("tarjeta-alerta");
   if (alertasClientesNuevas > 0) contenedores[3]?.classList.add("tarjeta-alerta");
+
+  // Vigilancia de baterías (si la tabla aún no existe, la tarjeta simplemente queda en «—»)
+  try {
+    const { data: vig, error: errVig } = await supabaseClient.from("bateria_estado").select("estado").in("estado", ["alarma", "vigilar"]);
+    const tv = document.querySelector("#tarjeta-vig-baterias");
+    if (!errVig && tv) {
+      tv.querySelector("strong").textContent = vig.length;
+      if (vig.some(x => x.estado === "alarma")) tv.classList.add("tarjeta-alerta");
+    }
+  } catch (e) { /* sin tabla todavía */ }
 }
 
 cargarDashboard();
