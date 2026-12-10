@@ -36,6 +36,16 @@
   .pre-tabla select { padding:6px 8px; font-size:.9em; }
   .pre-form { gap:12px; }
   .pre-form label input[type=text], .pre-form label select { font-weight:400; }
+  /* Botones de las barras de la orden: misma altura que los campos */
+  .materiales-controles { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:10px 0; }
+  .materiales-controles .btn-primario, .materiales-controles .btn-secundario,
+  .pre-form .btn-primario, .pre-form .btn-secundario { min-height:38px; padding:8px 16px; font-size:.9rem; }
+  /* Enlaces a la OT: etiqueta con aspecto de botón */
+  .pre-tabla a.pre-ot-link { display:inline-block; padding:3px 10px; border-radius:8px; background:#e8f1e3; color:#2c5e1a; font-weight:600; font-size:.85em; text-decoration:none; border:1px solid #cfe0c6; white-space:nowrap; }
+  .pre-tabla a.pre-ot-link:hover { background:#4c8c2b; color:#fff; border-color:#4c8c2b; }
+  /* Botón de quitar una línea */
+  .btn-quitar-lin { width:30px; height:30px; border-radius:8px; border:1px solid #e3c9c6; background:#fff; color:#a3261c; font-size:.95em; cursor:pointer; line-height:1; }
+  .btn-quitar-lin:hover { background:#a3261c; color:#fff; border-color:#a3261c; }
 </style>
 </head>
 <body>
@@ -114,6 +124,17 @@
     </div>
 
     <h3>Piezas de la orden</h3>
+    <div class="materiales-controles" style="flex-wrap:wrap;gap:8px;align-items:center;">
+      <input type="text" id="lf-texto" placeholder="Buscar MC, serial u OT…">
+      <select id="lf-tipo"><option value="">Todos los componentes</option><option value="COMPLETO">🔄 Equipo completo</option><option value="MC">Módulo de Control</option><option value="BA">Batería</option><option value="LE">Lector Electrónico</option><option value="CE">Cierre Electrónico</option></select>
+      <select id="lf-alcance"><option value="">Se cambia: todo</option><option value="completo">Equipo completo</option><option value="pieza">Solo la pieza</option></select>
+      <select id="lf-resp"><option value="">Respuesta: todas</option><option value="pendiente">Pendiente de respuesta</option><option value="acepta">✅ Acepta pagar</option><option value="rechaza">❌ Rechaza</option></select>
+      <select id="lf-repo"><option value="">Reposición: todas</option><option value="por">Por reponer</option><option value="repuesta">Repuesta</option><option value="sinaprobar">Sin aprobar (—)</option></select>
+      <label style="font-size:.9em;">Ordenar por
+        <select id="lf-orden"><option value="mc">MC</option><option value="tipo">Componente</option><option value="alcance">Se cambia (completos primero)</option><option value="resp">Respuesta del cliente</option><option value="repo">Reposición</option><option value="ot">OT de origen</option></select></label>
+      <button type="button" id="lf-limpiar" class="btn-secundario">Limpiar filtros</button>
+      <span id="lf-contador" class="ot-meta"></span>
+    </div>
     <div style="overflow-x:auto;">
       <table class="pre-tabla">
         <thead><tr><th>MC</th><th>Componente</th><th>Se cambia</th><th>Serial</th><th>OT de origen</th><th>El cliente…</th><th>Reposición</th><th></th></tr></thead>
@@ -126,7 +147,7 @@
     <div class="materiales-controles">
       <input type="text" id="disp-filtro" placeholder="Filtrar por MC...">
       <label style="display:flex;align-items:center;gap:6px;font-size:.9em;"><input type="checkbox" id="disp-todos-clientes"> Mostrar todos los clientes</label>
-      <button type="button" id="disp-todas">Marcar todas</button>
+      <button type="button" id="disp-todas" class="btn-secundario">Marcar todas</button>
       <button type="button" id="disp-anadir" class="btn-primario">Añadir seleccionadas</button>
     </div>
     <div style="max-height:340px; overflow:auto; border:1px solid #e8eee9; border-radius:8px;">
@@ -142,7 +163,7 @@
       <label>Componente
         <select id="man-tipo"><option>Módulo de Control</option><option>Lector Electrónico</option><option>Cierre Electrónico</option><option>Batería</option><option>Equipo completo</option></select>
       </label>
-      <button type="button" id="man-anadir">Añadir</button>
+      <button type="button" id="man-anadir" class="btn-primario">Añadir</button>
     </div>
 
     <div style="margin-top:24px;">

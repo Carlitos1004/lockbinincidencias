@@ -30,6 +30,27 @@ function estaRepuesta(l) {
   const i = infoLinea(l);
   return !!(detectadoPorLinea[l.id] || (i && ESTADOS_REPUESTA.includes(i.repo_estado)));
 }
+// Filtros y orden de la tabla de piezas de la orden abierta (solo afectan a lo que se ve; el conteo y el Excel son de toda la orden)
+const filtroLin = { texto: "", tipo: "", alcance: "", resp: "", repo: "", orden: "mc" };
+const estadoResp = l => l.aprobada === true ? "b-acepta" : l.aprobada === false ? "c-rechaza" : "a-pendiente";
+const estadoRepo = l => l.aprobada !== true ? "c-sinaprobar" : estaRepuesta(l) ? "b-repuesta" : "a-por";
+function lineaPasaFiltro(l) {
+  const f = filtroLin;
+  if (f.texto) {
+    const t = f.texto.toLowerCase(), i = infoLinea(l) || {};
+    const campos = [l.m_control, l.serial, l.id_ot, l.tipo_componente, i.repo_serial_nuevo, otPorMc[l.m_control]];
+    if (!campos.some(x => String(x || "").toLowerCase().includes(t))) return false;
+  }
+  if (f.tipo) {
+    const completo = l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo";
+    if (f.tipo === "COMPLETO" ? !completo : (siglaDe(l.tipo_componente) !== f.tipo)) return false;
+  }
+  if (f.alcance && (f.alcance === "completo") !== (l.alcance === "Equipo completo")) return false;
+  if (f.resp && estadoResp(l).slice(2) !== f.resp) return false;
+  if (f.repo && estadoRepo(l).slice(2) !== f.repo) return false;
+  return true;
+}
+
 // Conteo de lo que lleva una orden: equipos completos + piezas sueltas, y total por tipo (un equipo completo = MC + BA + LE + CE)
 const SIGLAS = { MC: ["módulo de control", "módulos de control"], BA: ["batería", "baterías"], LE: ["lector", "lectores"], CE: ["cierre", "cierres"] };
 const siglaDe = t => /m[oó]dulo/i.test(t || "") ? "MC" : /bater/i.test(t || "") ? "BA" : /lector/i.test(t || "") ? "LE" : /cierre/i.test(t || "") ? "CE" : null;
@@ -270,7 +291,18 @@ function pintarDetalle() {
   document.getElementById("det-fechas").textContent =
     `Creada el ${new Date(o.creada_en).toLocaleDateString("es-ES")} por ${nombreUsuario(o.creada_por)} · Enviado: ${fmt(o.fecha_enviado)} · Aprobado: ${fmt(o.fecha_aprobado)} · Repuesto: ${fmt(o.fecha_repuesto)}`;
 
-  const sorted = [...ls].sort((a, b) => a.m_control.localeCompare(b.m_control) || (a.tipo_componente || "").localeCompare(b.tipo_componente || ""));
+  const porMc = (a, b) => a.m_control.localeCompare(b.m_control) || (a.tipo_componente || "").localeCompare(b.tipo_componente || "");
+  const clave = {
+    mc: porMc,
+    tipo: (a, b) => (siglaDe(a.tipo_componente) || a.tipo_componente || "").localeCompare(siglaDe(b.tipo_componente) || b.tipo_componente || "") || porMc(a, b),
+    alcance: (a, b) => (a.alcance === "Equipo completo" ? 0 : 1) - (b.alcance === "Equipo completo" ? 0 : 1) || porMc(a, b),
+    resp: (a, b) => estadoResp(a).localeCompare(estadoResp(b)) || porMc(a, b),
+    repo: (a, b) => estadoRepo(a).localeCompare(estadoRepo(b)) || porMc(a, b),
+    ot: (a, b) => String(a.id_ot || "~").localeCompare(String(b.id_ot || "~")) || porMc(a, b)
+  };
+  const sorted = ls.filter(lineaPasaFiltro).sort(clave[filtroLin.orden] || porMc);
+  const infoF = document.getElementById("lf-contador");
+  if (infoF) infoF.textContent = sorted.length === ls.length ? `${ls.length} líneas` : `Mostrando ${sorted.length} de ${ls.length} líneas`;
   document.getElementById("tbody-lineas").innerHTML = sorted.length ? sorted.map(l => `
     <tr data-id="${l.id}">
       <td>${esc(l.m_control)}</td><td>${esc(l.tipo_componente || "—")}${l.alcance === "Equipo completo" ? '<br><small>🔄 cubre todo el equipo</small>' : ""}</td>
@@ -286,7 +318,7 @@ function pintarDetalle() {
       </select></td>
       <td>${celdaReposicion(l)}</td>
       <td><button type="button" class="btn-quitar-lin" title="Quitar de la orden">✕</button></td>
-    </tr>`).join("") : '<tr><td colspan="8">La orden está vacía. Añade piezas abajo.</td></tr>';
+    </tr>`).join("") : `<tr><td colspan="8">${ls.length ? "Ninguna línea coincide con los filtros." : "La orden está vacía. Añade piezas abajo."}</td></tr>`;
 
   document.querySelectorAll(".sel-aprob").forEach(sel => sel.addEventListener("change", async () => {
     const v = sel.value === "si" ? true : sel.value === "no" ? false : null;
@@ -330,7 +362,7 @@ function pintarDetalle() {
 }
 
 function celdaOrigen(l) {
-  if (l.id_ot) return `<a href="ot-detalle.html?ot=${encodeURIComponent(l.id_ot)}">${esc(l.id_ot)}</a>`;
+  if (l.id_ot) return `<a class="pre-ot-link" href="ot-detalle.html?ot=${encodeURIComponent(l.id_ot)}">${esc(l.id_ot)}</a>`;
   const n = notaPorClave[String(l.componente_id || "")];
   if (n) return `<span title="${esc(n.nota)}">📝 Nota de equipo${n.fecha ? "<br><small>" + fmt(String(n.fecha).slice(0, 10)) + "</small>" : ""}</span>`;
   return "—";
@@ -512,3 +544,17 @@ document.getElementById("man-anadir").addEventListener("click", async () => {
   if (await insertarLineas(nuevos.map(mc => ({ orden_id: ordenActual, m_control: mc, tipo_componente: tipo, aprobada: null, alcance: tipo === "Equipo completo" ? "Equipo completo" : "Pieza" }))))
     document.getElementById("man-mc").value = "";
 });
+
+// Barra de filtros de la tabla de piezas
+(function () {
+  const mapa = { "lf-texto": "texto", "lf-tipo": "tipo", "lf-alcance": "alcance", "lf-resp": "resp", "lf-repo": "repo", "lf-orden": "orden" };
+  Object.entries(mapa).forEach(([id, k]) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.addEventListener(el.tagName === "INPUT" ? "input" : "change", () => { filtroLin[k] = el.value; if (ordenActual) pintarDetalle(); });
+  });
+  const limpiar = document.getElementById("lf-limpiar");
+  if (limpiar) limpiar.addEventListener("click", () => {
+    Object.entries(mapa).forEach(([id, k]) => { const el = document.getElementById(id); if (el) { el.value = k === "orden" ? "mc" : ""; filtroLin[k] = el.value; } });
+    if (ordenActual) pintarDetalle();
+  });
+})();
