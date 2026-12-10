@@ -30,6 +30,27 @@ function estaRepuesta(l) {
   const i = infoLinea(l);
   return !!(detectadoPorLinea[l.id] || (i && ESTADOS_REPUESTA.includes(i.repo_estado)));
 }
+// Conteo de lo que lleva una orden: equipos completos + piezas sueltas, y total por tipo (un equipo completo = MC + BA + LE + CE)
+const SIGLAS = { MC: ["módulo de control", "módulos de control"], BA: ["batería", "baterías"], LE: ["lector", "lectores"], CE: ["cierre", "cierres"] };
+const siglaDe = t => /m[oó]dulo/i.test(t || "") ? "MC" : /bater/i.test(t || "") ? "BA" : /lector/i.test(t || "") ? "LE" : /cierre/i.test(t || "") ? "CE" : null;
+function resumenConteo(ls) {
+  const esCompleto = l => l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo";
+  const completos = new Set(ls.filter(esCompleto).map(l => l.m_control));
+  const sueltas = { MC: 0, BA: 0, LE: 0, CE: 0 }, otros = {};
+  ls.filter(l => !esCompleto(l) && !completos.has(l.m_control)).forEach(l => {
+    const k = siglaDe(l.tipo_componente);
+    if (k) sueltas[k]++; else { const t = l.tipo_componente || "Sin tipo"; otros[t] = (otros[t] || 0) + 1; }
+  });
+  const totales = {}; Object.keys(sueltas).forEach(k => { totales[k] = completos.size + sueltas[k]; });
+  const partes = [];
+  if (completos.size) partes.push(`${completos.size} ${completos.size === 1 ? "equipo completo" : "equipos completos"}`);
+  Object.keys(sueltas).forEach(k => { if (sueltas[k]) partes.push(`${sueltas[k]} ${SIGLAS[k][sueltas[k] === 1 ? 0 : 1]}`); });
+  Object.entries(otros).forEach(([t, n]) => partes.push(`${n} ${t}`));
+  const unir = a => a.length > 1 ? a.slice(0, -1).join(", ") + " y " + a[a.length - 1] : (a[0] || "—");
+  const tot = Object.keys(totales).filter(k => totales[k]).map(k => `${totales[k]} ${k}`);
+  Object.entries(otros).forEach(([t, n]) => tot.push(`${n} ${t}`));
+  return { completos: completos.size, sueltas, otros, totales, detalle: unir(partes), total: tot.join(" · ") || "—" };
+}
 const canonTipo = t => /bater/i.test(t || "") ? "Batería" : (t || "");
 
 // Lee el estado de reposición de las piezas ligadas y la OT en la que va cada equipo aprobado
@@ -234,6 +255,10 @@ function pintarDetalle() {
   document.getElementById("det-preparar").innerHTML = prep.length
     ? "<strong>Piezas nuevas a preparar (aprobadas, sin reponer):</strong> " + prep.map(([t, n]) => `${esc(t)}: <strong>${n}</strong>`).join(" · ")
     : "Sin piezas pendientes de preparar.";
+
+  const rc = resumenConteo(ls);
+  const cont = document.getElementById("det-conteo");
+  if (cont) cont.innerHTML = ls.length ? `<strong>Contenido de la orden:</strong> ${esc(rc.detalle)}<br><strong>Total a suministrar:</strong> ${esc(rc.total)} <small>(MC = módulo de control · BA = batería · LE = lector · CE = cierre)</small>` : "";
 
   // Si todo lo aprobado ya está repuesto, ofrecer cerrar la orden
   const aprobadas = ls.filter(l => l.aprobada === true);
