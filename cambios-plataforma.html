@@ -12,12 +12,34 @@
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <style>
-  .cp-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-top:10px; }
-  .cp-grid label { display:flex; flex-direction:column; gap:4px; font-weight:600; font-size:.9rem; }
-  .cp-grid input { font-family:monospace; text-transform:uppercase; }
-  .cp-actual { font-weight:400; font-size:.8rem; color:var(--gris-500); }
-  .cp-peligro { border:1px solid #f0b4b4; background:#fff5f5; border-radius:10px; padding:10px 14px; margin-top:14px; }
-  #cp-salida { white-space:pre-wrap; margin-top:12px; }
+  .cp-pagina { max-width: 900px; margin: 0 auto; }
+  .cp-intro { margin: 18px 0 16px; color: var(--gris-700, #444); }
+  .cp-tarjeta { background: #fff; border: 1px solid var(--gris-200, #dde3de); border-radius: 14px; padding: 20px 22px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+  .cp-tarjeta h2 { margin: 0 0 4px; font-size: 1.1rem; }
+  .cp-sub { margin: 0 0 14px; font-size: .88rem; color: var(--gris-500, #666); }
+  .cp-pagina label { display: flex; flex-direction: column; gap: 5px; font-weight: 600; font-size: .88rem; }
+  .cp-pagina input[type="text"], .cp-pagina textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1.5px solid var(--gris-200, #d5ddd6); border-radius: 10px; font-size: .92rem; background: #fff; font-family: inherit; }
+  .cp-pagina input[type="text"]:focus, .cp-pagina textarea:focus { outline: none; border-color: var(--verde-medio, #4c8c2b); box-shadow: 0 0 0 3px rgba(76,140,43,.15); }
+  .cp-fila-mc { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .cp-fila-mc label { flex: 1; min-width: 220px; }
+  .cp-fila-mc button { height: 41px; }
+  #cp-actual { margin: 10px 0 0; font-size: .9rem; }
+  .cp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 16px; }
+  .cp-grid input { font-family: monospace; text-transform: uppercase; }
+  .cp-actual { font-weight: 400; font-size: .78rem; color: var(--gris-500, #666); }
+  .cp-ayuda { font-size: .84rem; color: var(--gris-500, #666); margin: 10px 0 0; }
+  .cp-nota { margin-top: 14px; }
+  .cp-acciones { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .cp-acciones button { padding: 11px 20px; font-size: .95rem; }
+  .cp-peligro { border-color: #f0b4b4; background: #fff7f7; }
+  .cp-peligro h2 { color: #9b2c2c; }
+  .cp-peligro textarea { font-family: monospace; text-transform: uppercase; }
+  .cp-conf { flex-direction: row !important; align-items: center; gap: 8px !important; font-weight: 500 !important; margin-top: 12px; cursor: pointer; }
+  #cp-desv-cuenta { font-size: .85rem; color: var(--gris-500, #666); margin: 6px 0 0; }
+  #cp-desvincular:not(:disabled) { background: #c0392b; color: #fff; border-color: #c0392b; }
+  #cp-salida { white-space: pre-wrap; margin: 0; font-size: .88rem; background: #f6f8f6; border-radius: 10px; padding: 0; }
+  #cp-salida:not(:empty) { padding: 12px 14px; margin-top: 4px; }
+  @media (max-width: 600px) { .cp-tarjeta { padding: 16px; } }
 </style>
 </head>
 <body>
@@ -31,41 +53,46 @@
 </div>
 
 <div class="panel-body panel-body-ancho">
+  <div class="cp-pagina">
   <a href="admin.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver al panel</a>
 
-  <p style="margin-top:20px;">Cambia la batería, el cierre o el lector de un equipo en la plataforma, o dalo de baja (desvincular). Cada cambio queda en la Vida del equipo y en el registro de operaciones.</p>
+  <p class="cp-intro">Cambia la batería, el cierre o el lector de un equipo en la plataforma, o dalo de baja (desvincular). Cada cambio queda en la Vida del equipo y en el registro de operaciones.</p>
 
-  <div class="caja-formulario">
-    <label style="font-weight:600;">MC del equipo</label>
-    <div class="materiales-controles">
-      <input type="text" id="cp-mc" placeholder="MC2400123" style="text-transform:uppercase;">
+  <div class="cp-tarjeta">
+    <h2>🔧 Cambiar componentes</h2>
+    <p class="cp-sub">Elige el equipo y escribe solo los seriales nuevos.</p>
+    <div class="cp-fila-mc">
+      <label>MC del equipo<input type="text" id="cp-mc" placeholder="MC2400123" style="text-transform:uppercase;"></label>
       <button id="cp-consultar" class="btn-secundario btn-compacto" type="button">Consultar equipo</button>
     </div>
-    <p id="cp-actual" style="margin-top:8px; font-size:.9rem;"></p>
+    <p id="cp-actual"></p>
 
     <div class="cp-grid">
       <label>Batería nueva <span class="cp-actual" id="cp-act-bateria"></span><input type="text" id="cp-bateria" placeholder="BA…"></label>
       <label>Cierre nuevo <span class="cp-actual" id="cp-act-cierre"></span><input type="text" id="cp-cierre" placeholder="CE…"></label>
       <label>Lector nuevo <span class="cp-actual" id="cp-act-lector"></span><input type="text" id="cp-lector" placeholder="LE…"></label>
     </div>
-    <p style="font-size:.85rem; color:var(--gris-500); margin-top:6px;">Deja vacío lo que no cambies. Si el serial ya es el que tiene la plataforma, no se toca.</p>
-    <label style="display:block; margin-top:8px;">Motivo / nota (opcional) <input type="text" id="cp-nota" style="width:100%;"></label>
-    <div class="materiales-controles" style="margin-top:12px;">
+    <p class="cp-ayuda">Deja vacío lo que no cambies. Si el serial ya es el que tiene la plataforma, no se toca.</p>
+    <label class="cp-nota">Motivo / nota (opcional)<input type="text" id="cp-nota"></label>
+    <div class="cp-acciones">
       <button id="cp-aplicar" class="btn-primario" type="button">🌐 Aplicar cambios de componentes</button>
     </div>
+  </div>
 
-    <div class="cp-peligro">
-      <strong>Desvincular</strong>
-      <p style="font-size:.9rem; margin:4px 0 8px;">Da de baja el equipo en la plataforma: deja de comunicar y el dispositivo queda libre. No toca los componentes de arriba.</p>
-      <label style="display:block;font-weight:600;margin-bottom:4px;">Varios equipos a la vez (opcional): pega aquí los MC, uno por línea o separados por comas</label>
-      <textarea id="cp-desv-lista" rows="4" style="width:100%;font-family:monospace;text-transform:uppercase;" placeholder="MC2500268&#10;MC2500269&#10;MC2500270"></textarea>
-      <p id="cp-desv-cuenta" style="font-size:.85rem;color:var(--gris-500);margin:4px 0 8px;">Si lo dejas vacío, se desvincula solo el MC de arriba.</p>
-      <label><input type="checkbox" id="cp-conf-desv"> Entiendo que el equipo se dará de baja</label>
-      <div class="materiales-controles" style="margin-top:8px;">
-        <button id="cp-desvincular" class="btn-secundario" type="button" disabled>🔓 Desvincular</button>
-      </div>
+  <div class="cp-tarjeta cp-peligro">
+    <h2>🔓 Desvincular</h2>
+    <p class="cp-sub">Da de baja el equipo en la plataforma: deja de comunicar y el dispositivo queda libre. No toca los componentes de arriba.</p>
+    <label>Varios equipos a la vez (opcional): pega aquí los MC, uno por línea o separados por comas
+      <textarea id="cp-desv-lista" rows="4" placeholder="MC2500268&#10;MC2500269&#10;MC2500270"></textarea>
+    </label>
+    <p id="cp-desv-cuenta">Si lo dejas vacío, se desvincula solo el MC de arriba.</p>
+    <label class="cp-conf"><input type="checkbox" id="cp-conf-desv"> Entiendo que el equipo se dará de baja</label>
+    <div class="cp-acciones">
+      <button id="cp-desvincular" class="btn-secundario" type="button" disabled>🔓 Desvincular</button>
     </div>
-    <pre id="cp-salida"></pre>
+  </div>
+
+  <pre id="cp-salida"></pre>
   </div>
 </div>
 
