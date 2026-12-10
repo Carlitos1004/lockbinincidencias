@@ -1749,7 +1749,7 @@ document.getElementById("bat-pegar-prev").addEventListener("click", previsualiza
 // =====================================================================
 // MATERIALES USADOS: resumen de lo que se ha repuesto en la orden
 // =====================================================================
-async function abrirMaterialesUsados(filtro) {
+async function abrirMaterialesUsados(filtro, modo) {
   if (typeof filtro !== "string" || !["todos", "pendientes", "entregados"].includes(filtro)) filtro = "todos";
   const grupos = agruparPorMc(compsOtActual, otActual);
   const lineas = [];
@@ -1815,6 +1815,7 @@ async function abrirMaterialesUsados(filtro) {
   };
   lineas.forEach(l => { l.nombre = nombreMaterial(l); });
   const todasLineas = lineas.slice();   // sin filtrar: el asignador de tipo de batería trabaja sobre todas
+  if (modo === "seriales") { abrirSerialesUsados(todasLineas); return; }
   if (filtro !== "todos") {
     const quedan = lineas.filter(l => (l.estado === "Entregado") === (filtro === "entregados"));
     lineas.length = 0; quedan.forEach(l => lineas.push(l));
@@ -1873,6 +1874,60 @@ async function abrirMaterialesUsados(filtro) {
   });
 }
 (function () { const b = document.getElementById("btn-materiales"); if (b) b.addEventListener("click", abrirMaterialesUsados); })();
+
+// ---------- Seriales de todos los componentes usados (ver, copiar y descargar en Excel) ----------
+function abrirSerialesUsados(todas) {
+  const conSerial = todas.filter(l => String(l.nuevo || "").trim());
+  const sinSerial = todas.length - conSerial.length;
+  const claveOrden = n => n.startsWith("LB") ? n : "ZZ" + n;
+  const filas = conSerial.slice().sort((a, b) => claveOrden(a.nombre).localeCompare(claveOrden(b.nombre)) || String(a.mc).localeCompare(String(b.mc)))
+    .map(l => ({ material: l.nombre, mc: l.mc, nuevo: String(l.nuevo).trim(), retirado: l.retirado || "", cat: l.cat === 1 ? "1ª" : l.cat === 2 ? "2ª" : "", estado: l.estado || "", albaran: l.albaran || "", fecha: l.fecha ? String(l.fecha).slice(0, 10) : "", lista: l.lista || "" }));
+  const materiales = [...new Set(filas.map(f => f.material))];
+  cerrarModal("modal-seriales");
+  const m = document.createElement("div");
+  m.id = "modal-seriales"; m.className = "modal-resumen";
+  m.innerHTML = `<div class="modal-resumen-caja">
+    <div class="modal-resumen-cab"><h3>🔢 Seriales usados en la reposición</h3><button type="button" class="modal-x">✕</button></div>
+    <p class="modal-sub">Orden ${esc(otActual)} · ${filas.length} piezas con serial nuevo${sinSerial ? ` · ⚠️ ${sinSerial} a reponer todavía sin serial` : ""}</p>
+    <div class="materiales-controles" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      <input type="text" id="ser-texto" placeholder="Buscar serial, MC o albarán…">
+      <select id="ser-material"><option value="">Todos los materiales</option>${materiales.map(t => `<option>${esc(t)}</option>`).join("")}</select>
+      <select id="ser-estado"><option value="">Todos los estados</option><option value="entregado">Entregados</option><option value="pendiente">No entregados aún</option></select>
+      <span id="ser-contador" class="ot-meta"></span>
+    </div>
+    <div class="scroll-x-tabla" style="max-height:55vh;"><table class="tabla-resumen-comp"><thead><tr><th>Material</th><th>MC</th><th>Serial nuevo</th><th>Serial retirado</th><th>Cat.</th><th>Estado</th><th>Albarán</th><th>Fecha entrega</th></tr></thead><tbody id="ser-cuerpo"></tbody></table></div>
+    <div class="modal-acciones"><button type="button" id="ser-copiar">📋 Copiar tabla</button> <button type="button" id="ser-excel" class="btn-primario">📥 Descargar Excel</button> <button type="button" class="modal-cerrar btn-sec">Cerrar</button></div></div>`;
+  document.body.appendChild(m);
+  m.addEventListener("click", e => { if (e.target === m || e.target.closest(".modal-x, .modal-cerrar")) m.remove(); });
+  let vista = filas;
+  const pintar = () => {
+    const t = m.querySelector("#ser-texto").value.trim().toLowerCase(), mat = m.querySelector("#ser-material").value, est = m.querySelector("#ser-estado").value;
+    vista = filas.filter(f => (!mat || f.material === mat) && (!est || (f.estado === "Entregado") === (est === "entregado")) &&
+      (!t || [f.nuevo, f.retirado, f.mc, f.albaran].some(x => String(x).toLowerCase().includes(t))));
+    m.querySelector("#ser-cuerpo").innerHTML = vista.map(f => `<tr><td>${esc(f.material)}</td><td>${esc(f.mc)}</td><td><strong>${esc(f.nuevo)}</strong></td><td>${esc(f.retirado)}</td><td>${esc(f.cat)}</td><td>${esc(f.estado)}</td><td>${esc(f.albaran)}</td><td>${esc(f.fecha)}</td></tr>`).join("") || '<tr><td colspan="8">Sin resultados.</td></tr>';
+    m.querySelector("#ser-contador").textContent = vista.length === filas.length ? `${filas.length} seriales` : `Mostrando ${vista.length} de ${filas.length}`;
+  };
+  ["#ser-texto", "#ser-material", "#ser-estado"].forEach(id => m.querySelector(id).addEventListener(id === "#ser-texto" ? "input" : "change", pintar));
+  pintar();
+  const cab = ["Material", "MC", "Serial nuevo", "Serial retirado", "Cat.", "Estado", "Albarán", "Fecha entrega", "Lista"];
+  const fila = f => [f.material, f.mc, f.nuevo, f.retirado, f.cat, f.estado, f.albaran, f.fecha, f.lista];
+  m.querySelector("#ser-copiar").addEventListener("click", async e => {
+    try { await navigator.clipboard.writeText([cab, ...vista.map(fila)].map(r => r.join("\t")).join("\n")); e.target.textContent = "✅ Copiado"; } catch { e.target.textContent = "No se pudo copiar"; }
+  });
+  m.querySelector("#ser-excel").addEventListener("click", () => {
+    if (typeof XLSX === "undefined") { alert("No se cargó la librería de Excel. Recarga la página."); return; }
+    const libro = XLSX.utils.book_new();
+    const hoja = XLSX.utils.aoa_to_sheet([cab, ...vista.map(fila)]);
+    hoja["!cols"] = [34, 14, 18, 18, 6, 22, 16, 14, 18].map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(libro, hoja, "Seriales");
+    const porMat = {}; vista.forEach(f => { porMat[f.material] = (porMat[f.material] || 0) + 1; });
+    const hojaRes = XLSX.utils.aoa_to_sheet([["Material", "Piezas"], ...Object.entries(porMat), ["TOTAL", vista.length]]);
+    hojaRes["!cols"] = [{ wch: 40 }, { wch: 10 }];
+    XLSX.utils.book_append_sheet(libro, hojaRes, "Resumen");
+    XLSX.writeFile(libro, `${otActual}_seriales_usados.xlsx`);
+  });
+}
+(function () { const b = document.getElementById("btn-seriales"); if (b) b.addEventListener("click", () => abrirMaterialesUsados("todos", "seriales")); })();
 
 
 // =====================================================================
