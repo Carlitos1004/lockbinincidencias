@@ -111,7 +111,7 @@
       let msg = j.aviso || `Listo: ${j.equipos} equipos, ${j.lecturas} lecturas procesadas.`;
       if (j.clientesSinEquipos && j.clientesSinEquipos.length) {
         msg += " Sin equipos en la plataforma para: " + j.clientesSinEquipos.join(", ") + " (revisa el nombre).";
-        msg += j.nombresParecidos && j.nombresParecidos.length ? " Nombres parecidos en la plataforma: " + j.nombresParecidos.join(" | ") : ` (La plataforma devolvió ${j.totalEquiposPlataforma} equipos de ${j.totalClientesPlataforma} clientes.)`;
+        msg += j.nombresParecidos && j.nombresParecidos.length ? " Nombres parecidos en la plataforma: " + j.nombresParecidos.join(" | ") : ` (La plataforma devolvió ${j.totalEquiposPlataforma} equipos de ${j.totalClientesPlataforma} clientes en ${j.paginasLeidas} páginas.)`;
       }
       $("vb-estado").textContent = msg;
     } catch (e) { $("vb-estado").textContent = "Error: " + (e.message || e); }
