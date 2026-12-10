@@ -145,6 +145,11 @@
     </div>
 
     <div style="margin-top:24px;">
+      <button type="button" id="det-exportar-excel" class="btn-primario">📥 Descargar Excel con fotos (para posventa)</button>
+      <span id="det-exportar-estado" style="margin-left:10px;font-size:13px;"></span>
+    </div>
+
+    <div style="margin-top:24px;">
       <button type="button" id="det-eliminar" class="btn-secundario" style="color:#a3261c;">🗑 Eliminar esta orden</button>
     </div>
   </div>
@@ -155,6 +160,8 @@
 <script>const ROL_ESPERADO = "manager";</script>
 <script src="sesion.js"></script>
 <script src="nombres-usuarios.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="ordenes-presupuesto.js"></script>
+<script src="presupuesto-export.js"></script>
 </body>
 </html>
