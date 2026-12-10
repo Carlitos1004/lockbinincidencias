@@ -2231,3 +2231,25 @@ a.tarjeta-resumen:hover {
 /* Pantallas de menú (Operación Diaria, Datos e Inventario, Cierre y Control): contenedor centrado y más estrecho.
    Para volver al ancho completo, quitar esta regla. */
 .panel-body.menu-centrado { max-width: 1100px; }
+
+/* =========================================================================
+   Estilo base para campos de texto sueltos (sin clase propia).
+   Va con :where() = especificidad cero: cualquier estilo que una página o un
+   contenedor ya defina (.materiales-controles input, #id…) sigue mandando.
+   ========================================================================= */
+:where(input[type="text"], input[type="search"], input[type="number"], input[type="email"], input[type="password"], input[type="date"], input[type="tel"], textarea) {
+  padding: 9px 12px;
+  border: 1.5px solid var(--gris-200);
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--gris-950);
+  background-color: var(--blanco);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+:where(input[type="text"], input[type="search"], input[type="number"], input[type="email"], input[type="password"], input[type="date"], input[type="tel"], textarea):focus {
+  outline: none;
+  border-color: var(--verde-medio);
+  box-shadow: 0 0 0 3px rgba(76, 140, 43, 0.15);
+}
+:where(textarea) { resize: vertical; line-height: 1.4; }
