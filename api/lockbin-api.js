@@ -387,12 +387,109 @@ async function manejarEscritura(req, usuario) {
   return { estadoApi: r.status, respuesta, registrado };
 }
 
+// =========================================================================
+// VIGILANCIA DE BATERÍAS — lectura de las baterías de los clientes vigilados
+// Lee los equipos de la plataforma, guarda las últimas 7 lecturas de batería de cada equipo de los clientes
+// de la tabla bateria_vigilancia (sin duplicar) y recalcula su estado (ok / vigilar / alarma…).
+// La llama Vercel cada día (cron) y el botón «Leer ahora» de la web (manager).
+// Variables de entorno en Vercel: SUPABASE_SERVICE_ROLE_KEY y CRON_SECRET.
+// =========================================================================
+const vigCore = require("../vigilancia-core.js");
+const normCliente = v => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+
+async function sbServicio(ruta, { method = "GET", body = null, prefer = null } = {}) {
+  const clave = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!clave) throw fallo(500, "Falta la variable SUPABASE_SERVICE_ROLE_KEY en Vercel.");
+  const r = await fetchConTiempo(`${SUPABASE_URL}/rest/v1/${ruta}`, {
+    method,
+    headers: { apikey: clave, ...(clave.startsWith("sb_") ? {} : { Authorization: `Bearer ${clave}` }), Accept: "application/json", "Content-Type": "application/json", ...(prefer ? { Prefer: prefer } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (!r.ok) throw fallo(502, `Supabase (${method} ${ruta.split("?")[0]}) respondió HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  return r;
+}
+
+async function paginaEquipos(n) {
+  const r = await llamarApi(`/api/operations/v1/equipment/?pageNo=${n}&pageSize=120`);
+  if (r.status === 204) return { items: [], paginas: 0 };
+  if (!r.ok) throw fallo(502, `La API respondió HTTP ${r.status} al leer equipos.`);
+  return { items: (await r.json()).map(aplanarEquipo), paginas: Number(r.headers.get("x-allsnsd-totalpages")) || 1 };
+}
+
+async function capturarLecturas() {
+  const vig = await (await sbServicio("bateria_vigilancia?activo=eq.true&select=cliente")).json();
+  const vigilados = new Set(vig.map(v => normCliente(v.cliente)));
+  if (!vigilados.size) return { aviso: "No hay clientes en vigilancia.", equipos: 0, lecturas: 0 };
+
+  // 1) Todos los equipos de la plataforma (en tandas de páginas en paralelo); nos quedamos con los de los clientes vigilados
+  const primera = await paginaEquipos(0);
+  let todos = primera.items;
+  for (let p = 1; p < primera.paginas; p += 5) {
+    const tanda = await Promise.all(Array.from({ length: Math.min(5, primera.paginas - p) }, (_, i) => paginaEquipos(p + i)));
+    tanda.forEach(t => { todos = todos.concat(t.items); });
+  }
+  const nombreCli = e => e.customerName || e.deviceCustomerName || "";
+  const mios = todos.filter(e => e.serialBoard && vigilados.has(normCliente(nombreCli(e))));
+  const encontrados = new Set(mios.map(e => normCliente(nombreCli(e))));
+  const clientesSinEquipos = [...vigilados].filter(c => !encontrados.has(c));
+
+  // 2) Lecturas (sin duplicar dentro del envío)
+  const filas = new Map();
+  mios.forEach(e => {
+    for (let n = 1; n <= 7; n++) {
+      const valor = Number(e["batteryReading" + n]), fecha = e["batteryReading" + n + "At"];
+      if (!fecha || !Number.isFinite(valor) || valor <= 0) continue;
+      const mc = String(e.serialBoard).trim(), clave = mc + "|" + new Date(fecha).toISOString();
+      filas.set(clave, { mc, fecha_lectura: new Date(fecha).toISOString(), valor, cliente: nombreCli(e), serial_bateria: e.serialBattery || null, modelo_bateria: e.batteryModelCode || null });
+    }
+  });
+  const lista = [...filas.values()];
+  for (let i = 0; i < lista.length; i += 500) {
+    await sbServicio("bateria_lecturas?on_conflict=mc,fecha_lectura", { method: "POST", body: lista.slice(i, i + 500), prefer: "resolution=merge-duplicates,return=minimal" });
+  }
+
+  // 3) Histórico reciente de esos equipos (150 días) y nuevo estado de cada uno
+  const desde = new Date(Date.now() - 150 * 86400000).toISOString();
+  const historico = {};
+  const clientesLista = [...new Set(mios.map(e => nombreCli(e)))];
+  for (const cli of clientesLista) {
+    for (let off = 0; ; off += 1000) {
+      const r = await (await sbServicio(`bateria_lecturas?select=mc,fecha_lectura,valor&cliente=eq.${encodeURIComponent(cli)}&fecha_lectura=gte.${encodeURIComponent(desde)}&order=mc.asc,fecha_lectura.asc&limit=1000&offset=${off}`)).json();
+      r.forEach(l => { (historico[l.mc] = historico[l.mc] || []).push({ fecha: l.fecha_lectura, valor: Number(l.valor) }); });
+      if (r.length < 1000) break;
+    }
+  }
+  const ahora = new Date();
+  const estados = mios.map(e => {
+    const mc = String(e.serialBoard).trim();
+    const ev = vigCore.vigEvaluar(historico[mc] || [], ahora);
+    let { estado, motivo } = ev;
+    // La plataforma también avisa: se respeta si nuestras reglas aún no ven nada
+    if (e.alertNoBattery && estado !== "alarma") { estado = "alarma"; motivo = "La plataforma indica «sin batería»" + (motivo ? ". " + motivo : ""); }
+    else if (e.recomendationChangeBattery && (estado === "ok" || estado === "sin_datos")) { estado = "vigilar"; motivo = "La plataforma recomienda cambiar la batería" + (motivo ? ". " + motivo : ""); }
+    return { mc, cliente: nombreCli(e), serial_bateria: e.serialBattery || null, modelo_bateria: e.batteryModelCode || null, estado, motivo,
+      base: ev.base, ultimo_valor: ev.ultimo, caida: ev.caida, ultima_lectura: ev.ultimaLectura,
+      plataforma_cambiar: !!e.recomendationChangeBattery, plataforma_sin_bateria: !!e.alertNoBattery, actualizado_en: ahora.toISOString() };
+  });
+  for (let i = 0; i < estados.length; i += 500) {
+    await sbServicio("bateria_estado?on_conflict=mc", { method: "POST", body: estados.slice(i, i + 500), prefer: "resolution=merge-duplicates,return=minimal" });
+  }
+  const cuenta = k => estados.filter(x => x.estado === k).length;
+  return { equipos: mios.length, lecturas: lista.length, alarma: cuenta("alarma"), vigilar: cuenta("vigilar"), sin_lectura: cuenta("sin_lectura"), sin_datos: cuenta("sin_datos"), ok: cuenta("ok"), clientesSinEquipos, ejecutadoEn: ahora.toISOString() };
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ error: "Método no permitido." });
 
   try {
     const accion = req.method === "GET" ? (Array.isArray(req.query.accion) ? req.query.accion[0] : req.query.accion) : null;
+
+    // Lectura automática diaria: la lanza el cron de Vercel con "Authorization: Bearer <CRON_SECRET>"
+    if (accion === "capturar_lecturas" && process.env.CRON_SECRET && req.headers.authorization === `Bearer ${process.env.CRON_SECRET}`) {
+      return res.status(200).json(await capturarLecturas());
+    }
+
     const usuario = await verificarUsuario(req, accion === "comunicacion" ? ROLES_COMUNICACION : ROLES_PERMITIDOS);
 
     if (req.method === "POST") {
@@ -420,6 +517,10 @@ module.exports = async (req, res) => {
         lecturasBateria: [1, 2, 3, 4, 5, 6, 7].map(n => ({ valor: e["batteryReading" + n] ?? null, fecha: e["batteryReading" + n + "At"] ?? null })).filter(l => l.valor !== null && l.valor !== ""),
         modeloBateria: e.batteryModelCode ?? null
       });
+    }
+
+    if (accion === "capturar_lecturas") {   // botón «Leer ahora» (manager)
+      return res.status(200).json(await capturarLecturas());
     }
 
     if (accion === "whoami") {
