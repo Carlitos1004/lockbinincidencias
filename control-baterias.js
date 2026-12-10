@@ -62,6 +62,11 @@ async function cargarDatos() {
       "id, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, categoria, reparacion, repo_fecha_entrega, destino, vandalismo, garantia_cliente",
       q => q.in("tipo_componente", ["Batería Recargable", "Batería No Recargable", "Batería PKCELL", "Batería"]).order("id"));
     equipos = await traer("equipos", "m_control, cliente, serie_bateria, modelo_bateria, fecha_instalacion", q => q.order("m_control"));
+    // No son baterías de campo: registros históricos de AMMI (hoja vieja), seriales que no son de batería ("SIN ETIQUETA", un MC, "(EQUIPO NO ENCONTRADO…)") y material de showroom/pruebas
+    const noEsSerial = v => { const x = String(v || "").trim().toUpperCase(); return !x || !/^BA[0-9]/.test(x) || x.startsWith("BAPROTO"); };
+    const showroom = c => /showroom/i.test(String(c || ""));
+    comp = comp.filter(r => !/^Registro histórico/i.test(String(r.reparacion || "")) && !showroom(r.cliente) && !(noEsSerial(r.serial_retirado) && noEsSerial(r.serial_nuevo)));
+    equipos = equipos.map(e => (noEsSerial(e.serie_bateria) || showroom(e.cliente)) ? { ...e, serie_bateria: null } : e);
   } catch (err) { tb.innerHTML = `<tr><td colspan="11">Error: ${esc(err.message)}</td></tr>`; return; }
   try {   // baterías marcadas «OK, se reutiliza en otro equipo» en las listas de reposición
     bateriasOk = await traer("reposicion_equipos", "id_ot, m_control, bateria_ok", q => q.eq("bateria_ok", true));
