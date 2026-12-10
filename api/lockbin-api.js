@@ -412,7 +412,10 @@ async function sbServicio(ruta, { method = "GET", body = null, prefer = null } =
 async function paginaEquipos(n) {
   const r = await llamarApi(`/api/operations/v1/equipment/?pageNo=${n}&pageSize=120`);
   if (r.status === 204) return { items: [], paginas: 0 };
-  if (!r.ok) throw fallo(502, `La API respondió HTTP ${r.status} al leer equipos.`);
+  if (!r.ok) {
+    if (n > 0 && r.status >= 400 && r.status < 500) return { items: [], paginas: 0 };   // página pasada del final
+    throw fallo(502, `La API respondió HTTP ${r.status} al leer equipos (página ${n}).`);
+  }
   return { items: (await r.json()).map(aplanarEquipo), paginas: Number(r.headers.get("x-allsnsd-totalpages")) || 1 };
 }
 
@@ -422,11 +425,11 @@ async function capturarLecturas() {
   if (!vigilados.size) return { aviso: "No hay clientes en vigilancia.", equipos: 0, lecturas: 0 };
 
   // 1) Todos los equipos de la plataforma (en tandas de páginas en paralelo); nos quedamos con los de los clientes vigilados
-  const primera = await paginaEquipos(0);
-  let todos = primera.items;
-  for (let p = 1; p < primera.paginas; p += 5) {
-    const tanda = await Promise.all(Array.from({ length: Math.min(5, primera.paginas - p) }, (_, i) => paginaEquipos(p + i)));
-    tanda.forEach(t => { todos = todos.concat(t.items); });
+  // No nos fiamos de la cabecera de nº de páginas: se piden páginas en tandas de 5 hasta que una venga incompleta o vacía
+  let todos = [], paginasLeidas = 0, fin = false;
+  for (let p = 0; p < 200 && !fin; p += 5) {
+    const tanda = await Promise.all(Array.from({ length: 5 }, (_, i) => paginaEquipos(p + i)));
+    tanda.forEach(t => { todos = todos.concat(t.items); paginasLeidas++; if (t.items.length < 120) fin = true; });
   }
   const nombreCli = e => e.customerName || e.deviceCustomerName || "";
   // Coincide si el nombre de la plataforma es igual al vigilado o lo contiene (p. ej. «AYTO. DE URDULIZ» contiene «URDULIZ»)
@@ -481,7 +484,7 @@ async function capturarLecturas() {
     await sbServicio("bateria_estado?on_conflict=mc", { method: "POST", body: estados.slice(i, i + 500), prefer: "resolution=merge-duplicates,return=minimal" });
   }
   const cuenta = k => estados.filter(x => x.estado === k).length;
-  return { equipos: mios.length, lecturas: lista.length, alarma: cuenta("alarma"), vigilar: cuenta("vigilar"), sin_lectura: cuenta("sin_lectura"), sin_datos: cuenta("sin_datos"), ok: cuenta("ok"), clientesSinEquipos, nombresParecidos: parecidos, totalEquiposPlataforma: todos.length, totalClientesPlataforma: nombresPlataforma.length, ejecutadoEn: ahora.toISOString() };
+  return { equipos: mios.length, lecturas: lista.length, alarma: cuenta("alarma"), vigilar: cuenta("vigilar"), sin_lectura: cuenta("sin_lectura"), sin_datos: cuenta("sin_datos"), ok: cuenta("ok"), clientesSinEquipos, nombresParecidos: parecidos, totalEquiposPlataforma: todos.length, paginasLeidas, totalClientesPlataforma: nombresPlataforma.length, ejecutadoEn: ahora.toISOString() };
 }
 
 module.exports = async (req, res) => {
