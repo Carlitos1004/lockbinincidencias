@@ -60,7 +60,7 @@ async function cargarDatos() {
   try {
     comp = await traer("componentes_retirados",
       "id, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, categoria, reparacion, repo_fecha_entrega, destino, vandalismo, garantia_cliente",
-      q => q.in("tipo_componente", ["Batería Recargable", "Batería No Recargable", "Batería PKCELL"]).order("id"));
+      q => q.in("tipo_componente", ["Batería Recargable", "Batería No Recargable", "Batería PKCELL", "Batería"]).order("id"));
     equipos = await traer("equipos", "m_control, cliente, serie_bateria, modelo_bateria, fecha_instalacion", q => q.order("m_control"));
   } catch (err) { tb.innerHTML = `<tr><td colspan="11">Error: ${esc(err.message)}</td></tr>`; return; }
   try {   // baterías marcadas «OK, se reutiliza en otro equipo» en las listas de reposición
@@ -73,6 +73,13 @@ async function cargarDatos() {
     entregas = await traer("entregas_cliente", "id, cliente, fecha, albaran");
     itemsEntrega = await traer("entregas_cliente_items", "entrega_id, tipo, subtipo, serial, estado, mc_instalado, categoria", q => q.eq("tipo", "Batería"));
   } catch (e) { /* sin stock en clientes */ }
+
+  // Tipo real de cada batería por serial: lo clasificado al serializar materiales manda; si no, el modelo del equipo (BA01/02/03)
+  let tipoSerializado = {};
+  try {
+    const ms = await traer("materiales_serializados", "serial, tipo_componente, fecha_sacado", q => q.like("tipo_componente", "Batería %").order("fecha_sacado", { ascending: true }));
+    ms.forEach(m => { const mt = String(m.tipo_componente || "").match(/^(Batería (?:Recargable|No Recargable|PKCELL))/); if (mt) tipoSerializado[String(m.serial).trim().toUpperCase()] = mt[1]; });
+  } catch (e) { /* sin serializados */ }
 
   const norm = s => String(s || "").trim().toUpperCase();
   const okReutilizada = new Set(bateriasOk.map(b => b.id_ot + "|" + b.m_control));
@@ -156,6 +163,13 @@ async function cargarDatos() {
       desde: it.fecha, origen: "entrega al cliente", aprox: false, hasta: null, dias, clase: clasificar("Activa", dias), causa: null, idOt: null });
   });
   // Piezas con entrega que ya están en un equipo: la entrega manda sobre la fecha del equipo (ya aplicado en inicio())
+  // Tipo real por serial: 1) clasificación al serializar materiales, 2) modelo del equipo que la lleva ahora (BA03 = PKCELL), 3) el que traía la fila
+  filas.forEach(f => {
+    const ser = norm(f.serial);
+    const eq = equipoPorBateria[ser];
+    const t = tipoSerializado[ser] || (eq && tipoDeModelo(eq.modelo_bateria) !== "Batería" ? tipoDeModelo(eq.modelo_bateria) : null);
+    if (t) f.tipo = t;
+  });
   poblarFiltros();
   renderResumen();
   renderTabla();
