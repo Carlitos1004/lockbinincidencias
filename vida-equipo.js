@@ -7,7 +7,8 @@ const ICONOS_EVENTO = {
   "Cambio de componente": "🔧",
   "Desvinculación": "🔓",
   "Enviado a AMMI": "📦",
-  "Regresó de AMMI": "↩️"
+  "Regresó de AMMI": "↩️",
+  "Entrega a cliente": "🚚"
 };
 
 document.getElementById("buscar-btn").addEventListener("click", buscar);

@@ -25,6 +25,12 @@
 <div class="panel-body panel-body-ancho">
   <a href="datos-inventario.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver al panel</a>
 
+  <div class="tabs-vista" style="margin-top:16px;">
+    <button id="tab-comparar-btn" class="tab-vista-btn tab-vista-activa">🔎 Consultar y comparar</button>
+    <button id="tab-hist-btn" class="tab-vista-btn">📜 Historial de entregas</button>
+  </div>
+
+  <div id="vista-comparar-box">
   <p style="margin-top:20px;">Sube el Excel <strong>FechasEntregasEquipos</strong> (hojas «Equipos nuevos» y «Módulos sueltos»). Primero solo se compara con lo que ya hay en el sistema; no se cambia nada hasta que pulses «Importar». Se guardan las tres fechas: entrega, factura e inicio de contrato.</p>
 
   <div class="caja-formulario" style="margin-top:20px;">
@@ -43,6 +49,25 @@
   </div>
   <p id="cf-estado"></p>
   <div id="cf-salida"></div>
+  </div>
+
+  <div id="vista-hist-box" hidden>
+    <p style="margin:14px 0 10px;">Todas las fechas de entrega por MC o serial. Si un equipo estuvo en más de un cliente, aparecen todas sus entregas: la <strong>actual</strong> y las <strong>anteriores</strong>. Las anteriores también están anotadas en el historial del equipo (evento «Entrega a cliente»).</p>
+    <div class="materiales-controles">
+      <input type="text" id="hi-texto" placeholder="MC, serial o cliente...">
+      <label>Entrega desde <input type="date" id="hi-desde"></label>
+      <label>hasta <input type="date" id="hi-hasta"></label>
+      <label style="cursor:pointer;"><input type="checkbox" id="hi-varias"> Solo equipos con varias entregas</label>
+      <button type="button" class="btn-secundario btn-compacto" id="hi-copiar">📋 Copiar lista</button>
+      <span id="hi-contador" style="align-self:center;font-size:.9rem;"></span>
+    </div>
+    <div class="tabla-garantias-wrap" style="overflow-x:auto;">
+      <table class="tabla-revision">
+        <thead><tr><th>Identificador</th><th>Cliente</th><th>Entrega</th><th>Factura</th><th>Inicio contrato</th><th>Estado</th></tr></thead>
+        <tbody id="hi-tbody"><tr><td colspan="6">Cargando...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

@@ -151,6 +151,29 @@ function cfComparar(archivo, bd, equipos) {
 
 // Filas finales a escribir en fechas_entrega según lo decidido por el usuario.
 // opciones: { usarArchivoEn: Set(id) para "difieren", elegidoConflicto: Map(id -> índice de variante) }
+// Variante que queda como entrega ACTUAL de un MC repetido.
+//   elegido = "auto" (por defecto): la entrega más reciente (a igualdad, la factura/contrato más reciente; si sigue empatado, ninguna)
+//   elegido = número: la variante que el manager eligió · -1 o undefined: omitir
+function cfVarianteActual(variantes, elegido) {
+  if (elegido === undefined || elegido === -1) return null;
+  if (elegido !== "auto") return variantes[elegido] || null;
+  const clave = v => [v.entrega || "", v.factura || "", v.contrato || ""];
+  const orden = [...variantes].sort((a, b) => { const x = clave(a), y = clave(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? 1 : -1; return 0; });
+  if (orden.length > 1 && clave(orden[0]).join("|") === clave(orden[1]).join("|")) return null;
+  return orden[0];
+}
+
+// Eventos "Entrega a cliente" para el historial del equipo: una por cada variante de un MC repetido (todas, también la actual)
+function cfEventosHistorial(res, opciones) {
+  const ev = [];
+  res.conflictos.forEach(({ id, variantes }) => {
+    const elegido = opciones.elegidoConflicto.get(id);
+    if (elegido === undefined || elegido === -1) return;
+    variantes.forEach(v => { if (v.entrega) ev.push({ mc: id, cliente: v.cliente, entrega: v.entrega, factura: v.factura, contrato: v.contrato }); });
+  });
+  return ev;
+}
+
 function cfPrepararEscritura(res, opciones) {
   const filas = [];
   res.nuevos.forEach(r => filas.push({
@@ -173,11 +196,10 @@ function cfPrepararEscritura(res, opciones) {
     });
   });
   res.conflictos.forEach(({ id, variantes, bd: b }) => {
-    const idx = opciones.elegidoConflicto.get(id);
-    if (idx === undefined || idx < 0) return;
-    const v = variantes[idx];
+    const v = cfVarianteActual(variantes, opciones.elegidoConflicto.get(id));
+    if (!v) return;
     filas.push({
-      identificador: b ? b.identificador : id, cliente: (b && b.cliente) || v.cliente,
+      identificador: b ? b.identificador : id, cliente: v.cliente || (b && b.cliente) || null,
       fecha_entrega: v.entrega, fecha_factura: v.factura, fecha_inicio_contrato: v.contrato
     });
   });
@@ -185,5 +207,5 @@ function cfPrepararEscritura(res, opciones) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { cfTexto, cfNormId, cfLeerArchivo, cfAgrupar, cfComparar, cfPrepararEscritura, cfFecha, cfNormCliente };
+  module.exports = { cfVarianteActual, cfEventosHistorial, cfTexto, cfNormId, cfLeerArchivo, cfAgrupar, cfComparar, cfPrepararEscritura, cfFecha, cfNormCliente };
 }

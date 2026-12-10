@@ -205,7 +205,8 @@ const ICONOS_EVENTO_EQUIPO = {
   "Cambio de componente": "🔧",
   "Desvinculación": "🔓",
   "Enviado a AMMI": "📦",
-  "Regresó de AMMI": "↩️"
+  "Regresó de AMMI": "↩️",
+  "Entrega a cliente": "🚚"
 };
 
 function renderResultados(porOt, infoEquipos = {}) {

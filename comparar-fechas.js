@@ -64,10 +64,11 @@ cfBtnAnalizar.addEventListener("click", async () => {
 
     cfEstado.textContent = "Leyendo lo que ya hay en el sistema...";
     const bd = await cfLeerTabla("fechas_entrega", "identificador,cliente,fecha_entrega,fecha_factura,fecha_inicio_contrato");
-    const equipos = await cfLeerTabla("equipos", "m_control,cliente");
+    const equipos = await cfLeerTabla("equipos", "m_control,cliente,imei");
 
     cfResultado = cfComparar(archivo, bd, equipos);
     cfResultado._totales = { archivo: archivo.filas.length, bd: bd.length, equipos: equipos.length };
+    cfResultado._imeiPorMc = equipos.filter(e => e.imei).map(e => [String(e.m_control).trim().toUpperCase(), e.imei]);
     cfEstado.textContent = "";
     cfPintar();
   } catch (err) {
@@ -117,12 +118,12 @@ function cfPintar() {
       <td>E: ${f(d.bd.fecha_entrega)}<br>F: ${f(d.bd.fecha_factura)}<br>C: ${f(d.bd.fecha_inicio_contrato)}</td>
       <td>E: ${f(d.archivo.entrega)}<br>F: ${f(d.archivo.factura)}<br>C: ${f(d.archivo.contrato)}</td></tr>`), r.difieren.length > 0));
 
-  html.push(cfTabla(`MC repetidos con datos distintos (${r.conflictos.length}) — elige cuál es el correcto`,
+  html.push(cfTabla(`MC repetidos con datos distintos (${r.conflictos.length}) — normalmente son equipos que pasaron de un cliente a otro; por defecto se guarda todo`,
     ["Identificador", "En el sistema", "Elegir"],
     r.conflictos.map(c => `<tr><td>${cfEsc(c.id)}</td>
       <td>${c.bd ? `${cfEsc(c.bd.cliente)}<br>E: ${f(c.bd.fecha_entrega)}` : "—"}</td>
-      <td><select class="cf-conf" data-id="${cfEsc(c.id)}"><option value="-1">Omitir (no importar)</option>
-      ${c.variantes.map((v, i) => `<option value="${i}">${cfEsc(v.cliente)} · entrega ${f(v.entrega)} · factura ${f(v.factura)} · contrato ${f(v.contrato)}</option>`).join("")}</select></td></tr>`), r.conflictos.length > 0));
+      <td><select class="cf-conf" data-id="${cfEsc(c.id)}"><option value="auto" selected>Automático: la entrega más reciente es la actual y todas quedan en el historial</option><option value="-1">Omitir (no importar)</option>
+      ${c.variantes.map((v, i) => `<option value="${i}">Solo esta es la actual: ${cfEsc(v.cliente)} · entrega ${f(v.entrega)} · factura ${f(v.factura)} · contrato ${f(v.contrato)}</option>`).join("")}</select></td></tr>`), r.conflictos.length > 0));
 
   html.push(cfTabla(`Nuevos (${r.nuevos.length})`, ["Identificador", "Cliente", "Entrega", "Factura", "Contrato"],
     r.nuevos.map(n => `<tr><td>${cfEsc(n.id)}</td><td>${cfEsc(n.cliente)}</td><td>${f(n.entrega)}</td><td>${f(n.factura)}</td><td>${f(n.contrato)}</td></tr>`)));
@@ -188,10 +189,11 @@ async function cfImportar() {
   const usarArchivoEn = (todas && todas.checked)
     ? new Set(cfResultado.difieren.map(d => d.id))
     : new Set([...document.querySelectorAll(".cf-usar:checked")].map(c => c.dataset.id));
-  const elegidoConflicto = new Map([...document.querySelectorAll(".cf-conf")].map(s => [s.dataset.id, Number(s.value)]));
-  const filas = cfPrepararEscritura(cfResultado, { usarArchivoEn, elegidoConflicto });
+  const elegidoConflicto = new Map([...document.querySelectorAll(".cf-conf")].map(s => [s.dataset.id, s.value === "auto" ? "auto" : Number(s.value)]));
+  const opcionesImport = { usarArchivoEn, elegidoConflicto };
+  const filas = cfPrepararEscritura(cfResultado, opcionesImport);
   if (!filas.length) { caja.textContent = "No hay nada que importar."; return; }
-  const nConf = [...elegidoConflicto.values()].filter(v => v >= 0).length;
+  const nConf = [...elegidoConflicto.values()].filter(v => v === "auto" || v >= 0).length;
   if (!confirm(`Se van a escribir ${filas.length} filas en fechas_entrega (nuevas y actualizadas).\nFechas distintas sustituidas por las del archivo: ${usarArchivoEn.size}.\nRepetidos resueltos: ${nConf} de ${cfResultado.conflictos.length}.\n¿Continuar?`)) return;
 
   boton.disabled = true;
@@ -201,7 +203,8 @@ async function cfImportar() {
       const { error } = await supabaseClient.from("fechas_entrega").upsert(filas.slice(i, i + CF_LOTE), { onConflict: "identificador" });
       if (error) throw new Error(`filas ${i + 1}-${i + CF_LOTE}: ${error.message}`);
     }
-    caja.innerHTML = `<span class="resultado-msg resultado-ok" style="display:block;">✅ ${filas.length} filas importadas. Vuelve a pulsar «Comparar» para verificar que todo quedó igual.</span>`;
+    const nHist = await cfGuardarHistorial(opcionesImport, caja);
+    caja.innerHTML = `<span class="resultado-msg resultado-ok" style="display:block;">✅ ${filas.length} filas importadas${nHist ? ` y ${nHist} entregas anotadas en el historial de los equipos` : ""}. Vuelve a pulsar «Comparar» para verificar que todo quedó igual.</span>`;
   } catch (err) {
     caja.innerHTML = `<span class="resultado-msg resultado-error" style="display:block;">❌ ${cfEsc(err.message)}. Lo anterior a ese error quedó guardado; puedes repetir sin duplicar.</span>`;
   } finally {
@@ -209,6 +212,32 @@ async function cfImportar() {
   }
 }
 
+
+// Anota en historial_equipo (tipo "Entrega a cliente") cada entrega de los MC repetidos. No duplica si se repite la importación.
+async function cfGuardarHistorial(opciones, caja) {
+  const eventos = cfEventosHistorial(cfResultado, opciones);
+  if (!eventos.length) return 0;
+  const mcs = [...new Set(eventos.map(e => e.mc))];
+  const clave = (mc, cli, dia) => [mc, cfNormCliente(cli), dia].join("|");
+  const ya = new Set();
+  for (let i = 0; i < mcs.length; i += 100) {
+    const { data, error } = await supabaseClient.from("historial_equipo").select("mc, cliente, fecha").eq("tipo_evento", "Entrega a cliente").in("mc", mcs.slice(i, i + 100));
+    if (error) throw new Error("historial: " + error.message);
+    (data || []).forEach(h => ya.add(clave(h.mc, h.cliente, String(h.fecha).slice(0, 10))));
+  }
+  const imeiPorMc = new Map((cfResultado._imeiPorMc || []));
+  const nuevas = eventos.filter(e => !ya.has(clave(e.mc, e.cliente, e.entrega))).map(e => ({
+    mc: e.mc, imei: imeiPorMc.get(e.mc) || null, tipo_evento: "Entrega a cliente", cliente: e.cliente || null,
+    fecha: e.entrega + "T12:00:00Z",
+    notas: ["Entrega a cliente", e.factura ? "factura " + e.factura : null, e.contrato ? "inicio contrato " + e.contrato : null, "(importado de FechasEntregasEquipos)"].filter(Boolean).join(" · ")
+  }));
+  if (nuevas.length) {
+    caja.textContent = `Anotando ${nuevas.length} entregas en el historial...`;
+    const { error } = await supabaseClient.from("historial_equipo").insert(nuevas);
+    if (error) throw new Error("historial: " + error.message);
+  }
+  return nuevas.length;
+}
 
 // =========================================================================
 // CONSULTA por MC o serial
@@ -274,3 +303,78 @@ async function cfConsultar() {
     csResultado.innerHTML = `<span class="resultado-msg resultado-error" style="display:block;">❌ ${cfEsc(err.message)}</span>`;
   }
 }
+
+
+// =========================================================================
+// PESTAÑAS + HISTORIAL DE ENTREGAS
+// Muestra, por MC o serial, la entrega ACTUAL (tabla fechas_entrega) y las anteriores (eventos «Entrega a cliente» del historial del equipo).
+// =========================================================================
+let hiFilas = [], hiVista = [], hiCargado = false;
+
+function hiPestana(cual) {
+  document.getElementById("vista-comparar-box").hidden = cual !== "comparar";
+  document.getElementById("vista-hist-box").hidden = cual !== "hist";
+  document.getElementById("tab-comparar-btn").classList.toggle("tab-vista-activa", cual === "comparar");
+  document.getElementById("tab-hist-btn").classList.toggle("tab-vista-activa", cual === "hist");
+  if (cual === "hist") hiCargar();
+}
+document.getElementById("tab-comparar-btn").addEventListener("click", () => hiPestana("comparar"));
+document.getElementById("tab-hist-btn").addEventListener("click", () => hiPestana("hist"));
+
+async function hiCargar() {
+  if (hiCargado) return;
+  const tb = document.getElementById("hi-tbody");
+  try {
+    const fe = await cfLeerTabla("fechas_entrega", "identificador,cliente,fecha_entrega,fecha_factura,fecha_inicio_contrato");
+    let ev = [];
+    for (let d = 0; ; d += 1000) {
+      const { data, error } = await supabaseClient.from("historial_equipo").select("mc,cliente,fecha,notas").eq("tipo_evento", "Entrega a cliente").order("id").range(d, d + 999);
+      if (error) throw new Error(error.message);
+      ev = ev.concat(data || []);
+      if (!data || data.length < 1000) break;
+    }
+    const porMc = {};
+    ev.forEach(e => { (porMc[String(e.mc).toUpperCase()] = porMc[String(e.mc).toUpperCase()] || []).push(e); });
+    hiFilas = [];
+    fe.forEach(r => {
+      const id = String(r.identificador).toUpperCase(), historial = porMc[id];
+      if (!historial) { hiFilas.push({ id, cliente: r.cliente, entrega: r.fecha_entrega, factura: r.fecha_factura, contrato: r.fecha_inicio_contrato, estado: "unica", varias: false }); return; }
+      const lista = historial.map(h => ({ cliente: h.cliente, entrega: String(h.fecha).slice(0, 10), notas: h.notas })).sort((a, b) => b.entrega.localeCompare(a.entrega));
+      // La entrega actual está en fechas_entrega; si no aparece entre los eventos, se añade
+      if (!lista.some(x => x.entrega === r.fecha_entrega)) lista.unshift({ cliente: r.cliente, entrega: r.fecha_entrega, factura: r.fecha_factura, contrato: r.fecha_inicio_contrato });
+      lista.sort((a, b) => String(b.entrega).localeCompare(String(a.entrega)));
+      lista.forEach((x, i) => hiFilas.push({ id, cliente: x.cliente, entrega: x.entrega,
+        factura: x.factura !== undefined ? x.factura : ((x.notas || "").match(/factura (\d{4}-\d{2}-\d{2})/) || [])[1] || null,
+        contrato: x.contrato !== undefined ? x.contrato : ((x.notas || "").match(/contrato (\d{4}-\d{2}-\d{2})/) || [])[1] || null,
+        estado: i === 0 ? "actual" : "anterior", varias: true }));
+    });
+    hiCargado = true;
+    hiRender();
+  } catch (err) {
+    tb.innerHTML = `<tr><td colspan="6">❌ ${cfEsc(err.message)}</td></tr>`;
+  }
+}
+
+function hiRender() {
+  const texto = document.getElementById("hi-texto").value.trim().toUpperCase().replace(/\s+/g, "");
+  const desde = document.getElementById("hi-desde").value, hasta = document.getElementById("hi-hasta").value;
+  const soloVarias = document.getElementById("hi-varias").checked;
+  hiVista = hiFilas.filter(r => (!texto || r.id.includes(texto) || cfNormCliente(r.cliente).replace(/ /g, "").includes(texto.replace(/[^A-Z0-9]/g, "")))
+    && (!soloVarias || r.varias) && (!desde || (r.entrega || "") >= desde) && (!hasta || (r.entrega || "") <= hasta))
+    .sort((a, b) => a.id.localeCompare(b.id) || String(b.entrega).localeCompare(String(a.entrega)));
+  const nMc = new Set(hiFilas.filter(r => r.varias).map(r => r.id)).size;
+  document.getElementById("hi-contador").textContent = `${hiVista.length} filas · ${nMc} equipos con varias entregas en total`;
+  const f = d => d || "—";
+  const MAX = 500;
+  document.getElementById("hi-tbody").innerHTML = hiVista.length ? hiVista.slice(0, MAX).map(r => `
+    <tr style="${r.estado === "anterior" ? "background:#f4f4f4;color:#666;" : ""}">
+      <td>${cfEsc(r.id)}</td><td>${cfEsc(r.cliente || "—")}</td><td>${f(r.entrega)}</td><td>${f(r.factura)}</td><td>${f(r.contrato)}</td>
+      <td>${r.estado === "actual" ? "✅ Actual" : r.estado === "anterior" ? "↩️ Anterior" : "Única"}</td></tr>`).join("") + (hiVista.length > MAX ? `<tr><td colspan="6">Se muestran las primeras ${MAX}. Afina el filtro o copia la lista.</td></tr>` : "")
+    : `<tr><td colspan="6">Nada con esos filtros.</td></tr>`;
+}
+["hi-texto", "hi-desde", "hi-hasta", "hi-varias"].forEach(id => document.getElementById(id).addEventListener("input", hiRender));
+document.getElementById("hi-copiar").addEventListener("click", async e => {
+  const txt = [["Identificador", "Cliente", "Entrega", "Factura", "Inicio contrato", "Estado"], ...hiVista.map(r => [r.id, r.cliente || "", r.entrega || "", r.factura || "", r.contrato || "", r.estado])].map(r => r.join("\t")).join("\n");
+  try { await navigator.clipboard.writeText(txt); e.target.textContent = "✅ Copiado"; } catch { e.target.textContent = "No se pudo copiar"; }
+  setTimeout(() => { e.target.textContent = "📋 Copiar lista"; }, 2000);
+});
