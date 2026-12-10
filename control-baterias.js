@@ -169,6 +169,10 @@ async function cargarDatos() {
     const eq = equipoPorBateria[ser];
     const t = tipoSerializado[ser] || (eq && tipoDeModelo(eq.modelo_bateria) !== "Batería" ? tipoDeModelo(eq.modelo_bateria) : null);
     if (t) f.tipo = t;
+    else if (f.tipo === "Batería" && f.mc) {   // sin pista por serial: el modelo de batería del equipo (MC) al que pertenecía
+      const porMc = equipoPorMC[f.mc] && tipoDeModelo(equipoPorMC[f.mc].modelo_bateria);
+      if (porMc && porMc !== "Batería") { f.tipo = porMc; f.tipoPorEquipo = true; }
+    }
   });
   poblarFiltros();
   renderResumen();
@@ -238,7 +242,7 @@ function renderTabla() {
   const color = c => ({ prematura: "#fdeaea", temprana: "#fff1e0", corta: "#fffbe6", tardia: "#eef4ff", planificar: "#fff1e0", fuera: "#ececec" }[c] || "");
   document.getElementById("tbody-baterias").innerHTML = lista.length ? lista.map(f => `
     <tr style="background:${color(f.clase)}">
-      <td class="celda-mono"><a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.serial)}" title="Ver historial de esta batería">${esc(f.serial)}</a></td><td>${esc(f.tipo)}</td><td>${esc(f.cliente || "—")}</td><td>${f.mc ? `<a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.mc)}" title="Ver historial de este equipo">${esc(f.mc)}</a>` : "—"}</td>
+      <td class="celda-mono"><a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.serial)}" title="Ver historial de esta batería">${esc(f.serial)}</a></td><td>${esc(f.tipo)}${f.tipoPorEquipo ? ' <span title="Tipo deducido por el modelo del equipo (MC), no por el serial: puede no ser exacto si en ese equipo se cambió el modelo de batería">*</span>' : ""}</td><td>${esc(f.cliente || "—")}</td><td>${f.mc ? `<a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.mc)}" title="Ver historial de este equipo">${esc(f.mc)}</a>` : "—"}</td>
       <td>${esc(f.estado)}</td>
       <td title="Desde: ${esc(f.origen)}">${fmtFecha(f.desde)}${f.aprox ? " <small>(aprox.)</small>" : ""}</td>
       <td>${f.hasta ? fmtFecha(f.hasta) : "hoy"}</td>
@@ -361,7 +365,7 @@ function renderGarantias() {
   document.getElementById("tbody-garantias").innerHTML = garantiasVista.length ? garantiasVista.map(f => `
     <tr style="background:${MOTIVOS[f.motivo].fondo}">
       <td>${fmtFecha(f.hasta)}</td>
-      <td class="celda-mono"><a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.serial)}">${esc(f.serial)}</a></td><td>${esc(f.tipo)}</td><td>${esc(f.cliente || "—")}</td>
+      <td class="celda-mono"><a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.serial)}">${esc(f.serial)}</a></td><td>${esc(f.tipo)}${f.tipoPorEquipo ? ' <span title="Tipo deducido por el modelo del equipo (MC), no por el serial: puede no ser exacto si en ese equipo se cambió el modelo de batería">*</span>' : ""}</td><td>${esc(f.cliente || "—")}</td>
       <td>${f.mc ? `<a href="buscar-serial.html" class="ir-historial" data-q="${esc(f.mc)}">${esc(f.mc)}</a>` : "—"}</td>
       <td>${fmtFecha(f.desde)}${f.aprox ? " <small>(aprox.)</small>" : ""}</td><td>${textoDuracion(f.dias)}</td>
       <td>${MOTIVOS[f.motivo].txt}${f.presupuesto ? " · " + esc(f.presupuesto) : ""}</td>
