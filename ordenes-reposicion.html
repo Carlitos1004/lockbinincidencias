@@ -38,6 +38,10 @@
   .modal-resumen-cab + * { margin-top:12px; }
   /* El botón «Cerrar» de estas ventanas hereda un estilo global de botón redondo flotante: aquí es un botón normal */
   .modal-resumen-caja .modal-cerrar { position:static; width:auto; height:auto; border-radius:10px; padding:8px 14px; font-size:.9rem; }
+  .nl-picker { margin:10px 0; max-width:900px; }
+  .nl-picker-lista { max-height:280px; overflow:auto; border:1px solid #e3e9e4; border-radius:10px; padding:8px 10px; display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:4px 14px; background:#fff; margin-top:8px; }
+  .nl-item { display:flex; align-items:center; gap:6px; margin:0 !important; font-size:.92em; font-weight:400 !important; cursor:pointer; }
+  .nl-item small { color:#666; }
   .modal-x { flex:none; width:36px; height:36px; border-radius:50%; border:1.5px solid #cfd8d1; background:#fff; font-size:1.1em; line-height:1; cursor:pointer; color:#333; }
   .modal-x:hover { background:#a3261c; border-color:#a3261c; color:#fff; }
   .modal-resumen-caja > .modal-acciones { position:sticky; bottom:0; z-index:5; background:#fff; margin:12px 0 0; padding:10px 20px; border-top:1px solid #e3e9e4; flex-wrap:wrap; }
@@ -210,6 +214,7 @@
         <option>Equipo OK</option>
         <option>Garantía (AMMI)</option>
         <option>Presupuesto</option>
+        <option>Pendiente de presupuesto</option>
         <option>Presupuesto aprobado</option>
         <option>Vandalismo sin presupuesto</option>
         <option>Por reponer de stock</option>
@@ -253,7 +258,19 @@
           </select>
         </div>
         <p class="ot-meta">Pega los MC y/o seriales de batería (BA…), uno por línea o separados por comas. Lo que esté pendiente en otras OT se trae a esta orden. Una batería sin MC entra sola.</p>
-        <textarea id="nl-mcs" rows="4" style="width:100%;max-width:520px;" placeholder="MC2500123&#10;BA2500456"></textarea>
+        <textarea id="nl-mcs" rows="3" style="width:100%;max-width:520px;" placeholder="MC2500123&#10;BA2500456"></textarea>
+        <details id="nl-picker" class="nl-picker" open>
+          <summary><strong>☑️ O elige los equipos de esta orden (sin escribirlos)</strong></summary>
+          <div class="materiales-controles" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
+            <input type="text" id="nl-picker-texto" placeholder="Filtrar por MC…">
+            <label style="display:flex;align-items:center;gap:5px;margin:0;"><input type="checkbox" id="nl-picker-sinlista" checked> Solo sin lista</label>
+            <label style="display:flex;align-items:center;gap:5px;margin:0;"><input type="checkbox" id="nl-picker-pres"> Solo a presupuestar</label>
+            <button type="button" id="nl-picker-todos" class="btn-secundario">Marcar visibles</button>
+            <button type="button" id="nl-picker-ninguno" class="btn-secundario">Quitar marcas</button>
+            <span id="nl-picker-contador" class="ot-meta"></span>
+          </div>
+          <div id="nl-picker-lista" class="nl-picker-lista"></div>
+        </details>
         <div class="materiales-controles">
           <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="nl-activa" checked> Dejarla como lista activa</label>
           <button type="button" id="nl-crear" class="btn-primario">Crear lista</button>

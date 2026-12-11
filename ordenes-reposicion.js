@@ -479,6 +479,8 @@ function renderDetalle() {
     if (!fCat) return true;
     if (fCat === "Con piezas faltantes") return m.faltan.length > 0 || m.casillas.some(x => !x.comp && x.falt);
     if (fCat === "Cambio de equipo completo") return !!(equiposCompletos[m.mc] && equiposCompletos[m.mc].cambio_completo);
+    if (fCat === "Pendiente de presupuesto") return m.casillas.some(x => estadoX(x) === "Presupuesto pendiente" ||
+      (x.comp && presPorComp[String(x.comp.id)] && presPorComp[String(x.comp.id)].aprobada === null && presPorComp[String(x.comp.id)].estado !== "Equipos repuestos"));
     if (fCat === "Presupuesto aprobado") return m.casillas.some(x => x.comp && presPorComp[String(x.comp.id)] && presPorComp[String(x.comp.id)].aprobada === true);
     return m.casillas.some(x => x.comp && categoriaCasilla(x.comp) === fCat);
   };
@@ -546,7 +548,7 @@ function renderDetalle() {
   if (panelPegar) panelPegar.hidden = !(esManager && subTab === "Batería");
   actualizarBarra();
   enlazarEventos();
-  if (esManager) { renderListas(); renderBok(); }
+  if (esManager) { renderListas(); renderBok(); renderPickerNl(); }
 }
 
 // ---------- Resumen de componentes (ventana de informe) ----------
@@ -1507,6 +1509,43 @@ async function procesarPegado(nombre, texto, tipo, activar, msg) {
   return true;
 }
 
+// Selector de MC de la orden para crear una lista sin escribirlos
+const seleccionNl = new Set();
+function renderPickerNl() {
+  const cont = document.getElementById("nl-picker-lista");
+  if (!cont) return;
+  const txt = (document.getElementById("nl-picker-texto").value || "").trim().toLowerCase();
+  const soloSinLista = document.getElementById("nl-picker-sinlista").checked;
+  const soloPres = document.getElementById("nl-picker-pres").checked;
+  const mcs = agruparPorMc(compsOtActual, otActual);
+  mcs.forEach(aplicarTipoBateria);
+  const items = mcs.map(m => {
+    const eq = equiposCompletos[m.mc] || {};
+    const pres = m.casillas.some(x => estadoX(x) === "Presupuesto pendiente");
+    return { clave: m.mc, mc: m.mc, estado: m.estadoMc, lista: eq.lista || "", tipo: tipoRep(m.mc) === "Batería" ? "🔋 solo batería" : "", pres };
+  });
+  compsOtActual.filter(c => !c.m_control && tipoCanonico(c.tipo_componente) === "Batería" && c.serial_retirado).forEach(c => {
+    items.push({ clave: c.serial_retirado, mc: "Sin MC · " + c.serial_retirado, estado: estadoCasilla(c), lista: c.repo_lista || "", tipo: "🔋 batería sin MC", pres: estadoCasilla(c) === "Presupuesto pendiente" });
+  });
+  const vis = items.filter(i => (!txt || i.mc.toLowerCase().includes(txt)) && (!soloSinLista || !i.lista) && (!soloPres || i.pres));
+  cont.innerHTML = vis.map(i => `<label class="nl-item"><input type="checkbox" class="nl-chk" value="${esc(i.clave)}" ${seleccionNl.has(i.clave) ? "checked" : ""}>
+    <strong>${esc(i.mc)}</strong> <small>${esc(i.estado)}${i.lista ? " · 📋 " + esc(i.lista) : ""}${i.tipo ? " · " + esc(i.tipo) : ""}${i.pres ? " · 💰 a presupuestar" : ""}</small></label>`).join("") || "<em>Ningún equipo coincide.</em>";
+  document.getElementById("nl-picker-contador").textContent = `${seleccionNl.size} marcados · ${vis.length} visibles de ${items.length}`;
+  cont._visibles = vis.map(i => i.clave);
+}
+(function () {
+  const cont = document.getElementById("nl-picker-lista");
+  if (!cont) return;
+  cont.addEventListener("change", e => {
+    if (!e.target.classList.contains("nl-chk")) return;
+    e.target.checked ? seleccionNl.add(e.target.value) : seleccionNl.delete(e.target.value);
+    document.getElementById("nl-picker-contador").textContent = document.getElementById("nl-picker-contador").textContent.replace(/^\d+ marcados/, seleccionNl.size + " marcados");
+  });
+  ["nl-picker-texto", "nl-picker-sinlista", "nl-picker-pres"].forEach(id => document.getElementById(id).addEventListener(id === "nl-picker-texto" ? "input" : "change", renderPickerNl));
+  document.getElementById("nl-picker-todos").addEventListener("click", () => { (cont._visibles || []).forEach(k => seleccionNl.add(k)); renderPickerNl(); });
+  document.getElementById("nl-picker-ninguno").addEventListener("click", () => { seleccionNl.clear(); renderPickerNl(); });
+})();
+
 // Nueva lista
 document.getElementById("lista-nueva-btn").addEventListener("click", () => {
   const f = document.getElementById("lista-nueva-form");
@@ -1515,9 +1554,11 @@ document.getElementById("lista-nueva-btn").addEventListener("click", () => {
 document.getElementById("nl-cancelar").addEventListener("click", () => { document.getElementById("lista-nueva-form").hidden = true; });
 document.getElementById("nl-crear").addEventListener("click", async () => {
   if (!otActual) { document.getElementById("lista-msg").textContent = "Abre primero una orden."; return; }
-  const ok = await procesarPegado(document.getElementById("nl-nombre").value.trim(), document.getElementById("nl-mcs").value,
+  // Lo escrito/pegado + lo marcado en el selector (los MC y los seriales de batería sin MC)
+  const texto = document.getElementById("nl-mcs").value + "\n" + [...seleccionNl].join("\n");
+  const ok = await procesarPegado(document.getElementById("nl-nombre").value.trim(), texto,
     document.getElementById("nl-tipo").value, document.getElementById("nl-activa").checked, document.getElementById("lista-msg"));
-  if (ok) { document.getElementById("lista-nueva-form").hidden = true; document.getElementById("nl-mcs").value = ""; }
+  if (ok) { document.getElementById("lista-nueva-form").hidden = true; document.getElementById("nl-mcs").value = ""; seleccionNl.clear(); renderPickerNl(); }
 });
 
 // Filas de listas: desplegar / acciones
