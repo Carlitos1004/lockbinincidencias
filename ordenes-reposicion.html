@@ -31,11 +31,14 @@
   .modal-resumen-caja { background:#fff; border-radius:14px; max-width:860px; width:100%; max-height:90vh; overflow:auto; padding:18px 20px; box-shadow:0 12px 40px rgba(0,0,0,.25); }
   .modal-resumen-cab { display:flex; justify-content:space-between; align-items:center; }
   .modal-resumen-cab h3 { margin:0; }
-  /* Cabecera y botones de las ventanas siempre visibles aunque la tabla tenga scroll */
-  .modal-resumen-cab { position:sticky; top:0; z-index:5; background:#fff; margin:-18px -20px 8px; padding:14px 20px 10px; border-bottom:1px solid #e3e9e4; border-radius:14px 14px 0 0; gap:12px; }
+  /* Ventanas: cabecera y botones siempre visibles; solo el contenido se desplaza */
+  .modal-resumen-caja { padding:0 !important; overflow-y:auto; overflow-x:hidden; box-sizing:border-box; }
+  .modal-resumen-caja > :not(.modal-resumen-cab):not(.modal-acciones) { margin-left:20px; margin-right:20px; }
+  .modal-resumen-caja > .modal-resumen-cab { position:sticky; top:0; z-index:5; background:#fff; margin:0; padding:14px 20px 10px; border-bottom:1px solid #e3e9e4; gap:12px; }
+  .modal-resumen-cab + * { margin-top:12px; }
   .modal-x { flex:none; width:36px; height:36px; border-radius:50%; border:1.5px solid #cfd8d1; background:#fff; font-size:1.1em; line-height:1; cursor:pointer; color:#333; }
   .modal-x:hover { background:#a3261c; border-color:#a3261c; color:#fff; }
-  .modal-acciones { position:sticky; bottom:0; z-index:5; background:#fff; margin:12px -20px -18px !important; padding:10px 20px; border-top:1px solid #e3e9e4; border-radius:0 0 14px 14px; }
+  .modal-resumen-caja > .modal-acciones { position:sticky; bottom:0; z-index:5; background:#fff; margin:12px 0 0; padding:10px 20px; border-top:1px solid #e3e9e4; flex-wrap:wrap; }
   .modal-sub { color:#555; margin:6px 0 12px; }
   .modal-nota { color:#777; font-size:.84em; margin-top:12px; }
   .modal-acciones { display:flex; gap:10px; justify-content:flex-end; margin-top:12px; }
@@ -152,7 +155,7 @@
 
   <h2 style="margin-top:22px;">Órdenes de reposición</h2>
   <p class="ot-meta">REP-001 es la reposición histórica (sin OT); se abre en su propia pantalla. De REP-002 en adelante hay una orden por OT manual; si la OT aún no tiene, se crea al abrirla.</p>
-  <div class="solo-manager" style="margin:8px 0;"><button type="button" id="btn-informe-ots" class="btn-primario">📑 Informe por OT (Excel para jefatura)</button></div>
+  <div class="solo-manager" style="margin:8px 0;"><button type="button" id="btn-informe-ots" class="btn-primario">📑 Informe por OT</button></div>
   <div class="scroll-x-tabla" style="max-height:300px;">
     <table class="tabla-revision orep-lista">
       <thead><tr><th>Orden</th><th>OT</th><th>Cliente</th><th>Equipos</th><th>Incompletos</th><th>En proceso</th><th>Listos para entregar</th><th>Entregados</th></tr></thead>

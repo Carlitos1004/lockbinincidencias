@@ -2148,7 +2148,7 @@ function abrirInformeOts() {
   const m = document.createElement("div");
   m.id = "modal-informe"; m.className = "modal-resumen";
   m.innerHTML = `<div class="modal-resumen-caja" style="max-width:1000px;">
-    <div class="modal-resumen-cab"><h3>📑 Informe por OT para jefatura</h3><button type="button" class="modal-x">✕</button></div>
+    <div class="modal-resumen-cab"><h3>📑 Informe por OT</h3><button type="button" class="modal-x">✕</button></div>
     <p class="modal-sub">Elige el cliente y las OTs que quieres juntar. Se genera un Excel con: resumen, lo que hay que presupuestar, lo que se puede reponer sin coste, lo ya repuesto y una hoja por OT.</p>
     <div class="materiales-controles" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
       <select id="inf-cliente"><option value="">— Cliente —</option>${clientes.map(c => `<option>${esc(c)}</option>`).join("")}</select>
