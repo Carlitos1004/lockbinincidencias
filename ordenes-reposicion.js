@@ -2081,23 +2081,66 @@ function filasInformeOtActual() {
   return filas.sort((a, b) => String(a.mc).localeCompare(b.mc) || ORDEN_TIPO(a.tipo) - ORDEN_TIPO(b.tipo));
 }
 
-let datosInforme = null;   // { filas, ots }
+const fmtF = f => f ? new Date(String(f).slice(0, 10) + "T00:00:00").toLocaleDateString("es-ES") : "";
+const limpiarDestino = d => (d || "Sin destino").replace(/^[✓❌🚨]\s*/u, "");
+
+// Un bloque por equipo, tal como se ve en la pantalla de la orden: cabecera + 4 componentes
+function bloquesInformeOtActual() {
+  const mcs = agruparPorMc(compsOtActual, otActual);
+  mcs.forEach(aplicarTipoBateria);
+  const bloques = mcs.map(m => {
+    const eqc = equiposCompletos[m.mc] || {};
+    const aCambiar = m.casillas.map(x => {
+      if (x.comp) return necesitaCambio(x.comp, estadoCasilla(x.comp)) ? (x.comp.tipo_componente || x.tipo) : null;
+      return x.falt && x.falt.decision === "Se repone desde stock" ? x.tipo : null;
+    }).filter(Boolean);
+    const otsOrigen = [...new Set(m.casillas.map(x => x.comp && x.comp.id_ot).filter(Boolean))].sort();
+    const fr = fraccionesEq[m.mc];
+    const cab = [m.mc, otsOrigen.length ? "OT " + otsOrigen.join(" · ") : "", m.estadoMc, m.cliente || "", "Fracción: " + (fr || "sin dato"),
+      m.faltan.length ? "faltan: " + m.faltan.join(", ") : "", eqc.lista ? "Lista: " + eqc.lista : "",
+      "Entrega: " + (fechasEntrega[m.mc] ? fmtF(fechasEntrega[m.mc]) : "sin fecha"), fechasFactura[m.mc] ? "Factura: " + fmtF(fechasFactura[m.mc]) : ""].filter(Boolean).join("  ·  ");
+    const sub = [eqc.cambio_completo ? "🔄 Se cambia el equipo completo" : "", aCambiar.length ? "Cambiar: " + aCambiar.join(", ") : "Nada que cambiar", eqc.nota ? "Nota: " + eqc.nota : ""].filter(Boolean).join("  ·  ");
+    const filas = m.casillas.map(x => {
+      if (!x.comp) {
+        const estF = estadoFalt(x.falt);
+        return { tipo: x.tipo, retirado: "—", destino: "No llegó", estado: estF || "Falta — aclarar con el cliente", clase: estF ? claseEstado(estF) : "orep-falta",
+          ajuste: (x.falt && x.falt.decision) || "Pendiente de aclarar", nuevo: (x.falt && x.falt.serial_nuevo) || "", cat: "" };
+      }
+      const c = x.comp, est = estadoCasilla(c), nota = notaCasilla(c);
+      return { tipo: (c.tipo_componente || x.tipo) + (c.orden_reposicion_ot ? " (desde " + c.id_ot + ")" : ""), retirado: c.serial_retirado || "—",
+        destino: limpiarDestino(c.destino) + (nota ? "\n" + nota : ""), estado: etiquetaEstado(c, est), clase: claseEstado(est),
+        ajuste: c.repo_estado ? nombreEstado(c.repo_estado) : "Automático", nuevo: c.repo_serial_nuevo || "", cat: c.repo_categoria ? c.repo_categoria + "ª categoría" : "" };
+    });
+    return { mc: m.mc, cab, sub, filas };
+  });
+  // Baterías sin MC identificado (solo las que están en alguna lista)
+  compsOtActual.filter(c => !c.m_control && tipoCanonico(c.tipo_componente) === "Batería" && c.repo_lista).forEach(c => {
+    const est = estadoCasilla(c);
+    bloques.push({ mc: "Sin MC", cab: `Sin MC  ·  🔋 Solo batería  ·  ${c.cliente || ""}  ·  Lista: ${c.repo_lista}`, sub: "",
+      filas: [{ tipo: c.tipo_componente || "Batería", retirado: c.serial_retirado || "—", destino: limpiarDestino(c.destino), estado: etiquetaEstado(c, est), clase: claseEstado(est),
+        ajuste: c.repo_estado ? nombreEstado(c.repo_estado) : "Automático", nuevo: c.repo_serial_nuevo || "", cat: c.repo_categoria ? c.repo_categoria + "ª categoría" : "" }] });
+  });
+  return bloques;
+}
+
+let datosInforme = null;   // { filas, ots, bloques }
 
 async function generarInforme(ots, estadoEl) {
   const antes = otActual;
-  const filas = [];
+  const filas = [], bloques = {};
   try {
     for (let i = 0; i < ots.length; i++) {
       estadoEl.textContent = `Cargando ${ots[i]} (${i + 1}/${ots.length})…`;
       otActual = ots[i];
       await recargarOt();
       filas.push(...filasInformeOtActual());
+      bloques[ots[i]] = bloquesInformeOtActual();
     }
   } finally {
     otActual = antes;
     if (antes) { try { await recargarOt(); } catch (e) { console.error(e); } }
   }
-  datosInforme = { filas, ots };
+  datosInforme = { filas, ots, bloques };
   return datosInforme;
 }
 
@@ -2111,48 +2154,93 @@ function resumenInforme(d) {
   return { cab, filas: [...filas, tot] };
 }
 
-function excelInforme(d, cliente) {
-  const libro = XLSX.utils.book_new();
-  const COL = ["OT", "Orden", "MC", "Entrega del equipo", "Componente", "Serial retirado", "¿Se repone?", "Serial a entregar", "Cat.", "Albarán", "Fecha reposición", "Estado en reposición", "Presupuesto", "Lista", "Equipo completo", "Vandalismo", "Garantía", "Destino (revisión)", "Notas"];
-  const fila = f => [f.ot, f.rep, f.mc, f.entregaEq, f.tipo, f.retirado, SE_REPONE[f.sit] || f.sit, f.nuevo, f.cat, f.albaran, f.fecha, f.estado, f.pre, f.lista, f.completo, f.vand, f.garantia, f.destino, f.nota];
-  const anchos = [10, 9, 13, 12, 20, 16, 36, 16, 5, 14, 12, 22, 40, 18, 9, 10, 9, 36, 40].map(w => ({ wch: w }));
-  const hoja = (nombre, filasH, cols, ancho) => {
-    const ws = XLSX.utils.aoa_to_sheet([cols, ...filasH]);
-    ws["!cols"] = ancho; ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: filasH.length, c: cols.length - 1 } }) };
-    XLSX.utils.book_append_sheet(libro, ws, nombre.slice(0, 31));
-  };
+async function excelInforme(d, cliente) {
+  if (typeof ExcelJS === "undefined") { alert("No se cargó la librería de Excel. Recarga la página."); return; }
+  const wb = new ExcelJS.Workbook();
+  const COLOR = { "orep-info": "FFD9E8F7", "orep-ok": "FFDFF3E4", "orep-reponer": "FFFFC77A", "orep-falta": "FFFBD5D1", "orep-proc": "FFFFF1D6", "orep-gris": "FFECECEC" };
+  const relleno = argb => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+  const borde = { top: { style: "thin", color: { argb: "FFD0D7D2" } }, bottom: { style: "thin", color: { argb: "FFD0D7D2" } }, left: { style: "thin", color: { argb: "FFD0D7D2" } }, right: { style: "thin", color: { argb: "FFD0D7D2" } } };
+  const hoy = new Date().toLocaleDateString("es-ES");
 
-  // 1) Resumen
+  // ---- Resumen
   const r = resumenInforme(d);
   const sigla = t => ({ "Módulo de Control": "MC", "Lector Electrónico": "LE", "Cierre Electrónico": "CE", "Batería": "BA" }[t] || t);
-  const porTipo = sit => {
-    const c = {}; d.filas.filter(f => f.sit === sit).forEach(f => { c[sigla(f.tipo)] = (c[sigla(f.tipo)] || 0) + 1; });
-    return Object.entries(c).map(([k, v]) => `${v} ${k}`).join(" · ") || "—";
-  };
-  const aoa = [[`INFORME DE REPOSICIONES — ${cliente || ""}`], [`OTs: ${d.ots.join(", ")} · generado el ${new Date().toLocaleDateString("es-ES")}`], [],
-    ["Por OT (número de piezas)"], r.cab, ...r.filas, [], ["Totales por situación y componente"], ["Situación", "Piezas", "Detalle por componente"],
-    ...SIT_ORDEN.map(s => [s, d.filas.filter(f => f.sit === s).length, porTipo(s)]), [],
-    ["Qué significa cada situación"],
-    [SIT.REP, "Pieza cambiada y ya entregada al cliente (con su serial nuevo)."],
-    [SIT.POR, "Se puede reponer sin coste para el cliente y todavía no se ha entregado."],
-    [SIT.AMMI, "Enviada a AMMI en garantía."],
-    [SIT.PRE, "Está en una orden de presupuesto (se indica cuál y en qué estado)."],
-    [SIT.VAND, "Marcada como vandalismo / sin garantía y todavía no está en ningún presupuesto: hay que añadirla."],
-    [SIT.RECH, "El cliente rechazó el presupuesto o se acordó no reponerla."],
-    [SIT.OK, "Equipo correcto, devuelto sin cambiar piezas."]];
-  const wsR = XLSX.utils.aoa_to_sheet(aoa);
-  wsR["!cols"] = [{ wch: 42 }, { wch: 10 }, ...SIT_ORDEN.map(() => ({ wch: 16 })), { wch: 8 }];
-  XLSX.utils.book_append_sheet(libro, wsR, "Resumen");
+  const wsR = wb.addWorksheet("Resumen");
+  wsR.addRow([`INFORME DE REPOSICIONES — ${cliente || ""}`]).font = { bold: true, size: 14 };
+  wsR.addRow([`OTs: ${d.ots.join(", ")}  ·  generado el ${hoy}`]);
+  wsR.addRow([]);
+  wsR.addRow(["Piezas por OT y situación"]).font = { bold: true };
+  const cabR = wsR.addRow(r.cab); cabR.font = { bold: true, color: { argb: "FFFFFFFF" } }; cabR.eachCell(c => { c.fill = relleno("FF2E7D32"); c.alignment = { wrapText: true, vertical: "middle" }; });
+  r.filas.forEach((f, i) => { const fila = wsR.addRow(f); if (i === r.filas.length - 1) fila.font = { bold: true }; });
+  wsR.addRow([]);
+  wsR.addRow(["Totales por situación y componente"]).font = { bold: true };
+  wsR.addRow(["Situación", "Piezas", "Detalle"]).font = { bold: true };
+  SIT_ORDEN.forEach(sit => {
+    const L = d.filas.filter(f => f.sit === sit), c = {};
+    L.forEach(f => { c[sigla(f.tipo)] = (c[sigla(f.tipo)] || 0) + 1; });
+    wsR.addRow([sit, L.length, Object.entries(c).map(([k, v]) => `${v} ${k}`).join(" · ") || "—"]);
+  });
+  wsR.addRow([]);
+  wsR.addRow(["Significado"]).font = { bold: true };
+  [[SIT.REP, "Pieza cambiada y ya entregada al cliente (con su serial nuevo)."], [SIT.POR, "Se puede reponer sin coste y todavía no se ha entregado."], [SIT.AMMI, "Enviada a AMMI en garantía."],
+   [SIT.PRE, "Está en una orden de presupuesto (se indica cuál y en qué estado)."], [SIT.VAND, "Vandalismo / sin garantía y aún no está en ningún presupuesto: hay que añadirla."],
+   [SIT.RECH, "El cliente rechazó el presupuesto o se acordó no reponerla."], [SIT.OK, "Pieza correcta, devuelta sin cambios."]].forEach(x => wsR.addRow(x));
+  wsR.getColumn(1).width = 44; wsR.getColumn(2).width = 12; for (let k = 3; k <= 3 + SIT_ORDEN.length; k++) wsR.getColumn(k).width = 18;
 
-  // 2) Hojas por situación (las que necesita jefatura) y una por OT
-  const sel = (...sits) => d.filas.filter(f => sits.includes(f.sit));
-  d.ots.forEach(ot => hoja(ot, d.filas.filter(f => f.ot === ot).map(fila), COL, anchos));
-  hoja("A presupuestar", sel(SIT.VAND, SIT.PRE).map(fila), COL, anchos);
-  XLSX.writeFile(libro, `Informe_${String(cliente || "cliente").replace(/[^A-Za-z0-9]+/g, "_")}_${d.ots.join("_")}.xlsx`);
+  // ---- Una hoja por OT, con el mismo diseño que la pantalla de la orden
+  const ANCHOS = [26, 20, 46, 34, 24, 22, 18];
+  d.ots.forEach(ot => {
+    const ws = wb.addWorksheet(ot.slice(0, 31));
+    ANCHOS.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    const orden = (d.filas.find(f => f.ot === ot) || {}).rep || "";
+    ws.addRow([`${orden} — ${ot} — ${cliente || ""}`]).font = { bold: true, size: 14 };
+    ws.addRow([`${(d.bloques[ot] || []).length} equipos  ·  generado el ${hoy}`]);
+    ws.addRow([]);
+    (d.bloques[ot] || []).forEach(b => {
+      const filaCab = ws.addRow([b.cab]);
+      ws.mergeCells(filaCab.number, 1, filaCab.number, 7);
+      filaCab.font = { bold: true, size: 12 }; filaCab.getCell(1).fill = relleno("FFE6F2EA"); filaCab.getCell(1).alignment = { vertical: "middle", wrapText: true }; filaCab.height = 22;
+      if (b.sub) {
+        const fs = ws.addRow([b.sub]); ws.mergeCells(fs.number, 1, fs.number, 7);
+        fs.getCell(1).fill = relleno("FFF4F8F2"); fs.getCell(1).font = { italic: true };
+      }
+      const th = ws.addRow(["Componente", "Serial retirado", "Destino", "Estado", "Ajuste manual", "Serial a entregar", "Categoría"]);
+      th.font = { bold: true }; th.eachCell(c => { c.border = borde; c.fill = relleno("FFF1F3F1"); });
+      b.filas.forEach(x => {
+        const fr = ws.addRow([x.tipo, x.retirado, x.destino, x.estado, x.ajuste, x.nuevo, x.cat]);
+        fr.eachCell(c => { c.border = borde; c.alignment = { vertical: "middle", wrapText: true }; });
+        fr.getCell(4).fill = relleno(COLOR[x.clase] || "FFECECEC"); fr.getCell(4).font = { bold: true };
+        fr.getCell(6).font = { bold: true };
+        fr.height = x.destino.includes("\n") ? 32 : 20;
+      });
+      ws.addRow([]);
+    });
+  });
+
+  // ---- Datos planos (todas las OTs), filtrables
+  const COL = ["OT", "Orden", "MC", "Entrega del equipo", "Componente", "Serial retirado", "¿Se repone?", "Serial a entregar", "Cat.", "Albarán", "Fecha reposición", "Estado en reposición", "Presupuesto", "Lista", "Equipo completo", "Vandalismo", "Garantía", "Destino (revisión)", "Notas"];
+  const fila = f => [f.ot, f.rep, f.mc, f.entregaEq, f.tipo, f.retirado, SE_REPONE[f.sit] || f.sit, f.nuevo, f.cat, f.albaran, f.fecha, f.estado, f.pre, f.lista, f.completo, f.vand, f.garantia, f.destino, f.nota];
+  const anchos = [10, 9, 13, 12, 20, 16, 36, 16, 5, 14, 12, 22, 40, 18, 9, 10, 9, 36, 40];
+  const hojaPlana = (nombre, filasH) => {
+    const ws = wb.addWorksheet(nombre);
+    const th = ws.addRow(COL); th.font = { bold: true, color: { argb: "FFFFFFFF" } }; th.eachCell(c => { c.fill = relleno("FF2E7D32"); c.alignment = { wrapText: true, vertical: "middle" }; });
+    filasH.forEach(f => ws.addRow(fila(f)));
+    anchos.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: COL.length } };
+  };
+  hojaPlana("Datos (filtrable)", d.filas);
+  hojaPlana("A presupuestar", d.filas.filter(f => f.sit === SIT.VAND || f.sit === SIT.PRE));
+
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = `Informe_${String(cliente || "cliente").replace(/[^A-Za-z0-9]+/g, "_")}_${d.ots.join("_")}.xlsx`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 function abrirInformeOts() {
-  if (typeof XLSX === "undefined") { alert("No se cargó la librería de Excel. Recarga la página."); return; }
+  if (typeof ExcelJS === "undefined") { alert("No se cargó la librería de Excel. Recarga la página."); return; }
   const conOrden = otsManuales.filter(o => ordenesPorOt[o.id_ot]);
   const clientes = [...new Set(conOrden.map(o => o.cliente || "—"))].sort();
   cerrarModal("modal-informe");
@@ -2198,12 +2286,12 @@ function abrirInformeOts() {
   const b = document.getElementById("btn-informe-orden");
   if (!b) return;
   b.addEventListener("click", async () => {
-    if (typeof XLSX === "undefined") { alert("No se cargó la librería de Excel. Recarga la página."); return; }
+    if (typeof ExcelJS === "undefined") { alert("No se cargó la librería de Excel. Recarga la página."); return; }
     if (!otActual) return;
     const txt = b.textContent; b.disabled = true; b.textContent = "Generando…";
     try {
       const d = await generarInforme([otActual], { set textContent(v) { b.textContent = v; } });
-      excelInforme(d, clienteOtActual);
+      await excelInforme(d, clienteOtActual);
     } catch (e) { console.error(e); alert("No se pudo generar el informe: " + (e.message || e)); }
     b.disabled = false; b.textContent = txt;
   });
