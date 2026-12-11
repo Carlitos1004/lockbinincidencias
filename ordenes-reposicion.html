@@ -36,6 +36,8 @@
   .modal-resumen-caja > :not(.modal-resumen-cab):not(.modal-acciones) { margin-left:20px; margin-right:20px; }
   .modal-resumen-caja > .modal-resumen-cab { position:sticky; top:0; z-index:5; background:#fff; margin:0; padding:14px 20px 10px; border-bottom:1px solid #e3e9e4; gap:12px; }
   .modal-resumen-cab + * { margin-top:12px; }
+  /* El botón «Cerrar» de estas ventanas hereda un estilo global de botón redondo flotante: aquí es un botón normal */
+  .modal-resumen-caja .modal-cerrar { position:static; width:auto; height:auto; border-radius:10px; padding:8px 14px; font-size:.9rem; }
   .modal-x { flex:none; width:36px; height:36px; border-radius:50%; border:1.5px solid #cfd8d1; background:#fff; font-size:1.1em; line-height:1; cursor:pointer; color:#333; }
   .modal-x:hover { background:#a3261c; border-color:#a3261c; color:#fff; }
   .modal-resumen-caja > .modal-acciones { position:sticky; bottom:0; z-index:5; background:#fff; margin:12px 0 0; padding:10px 20px; border-top:1px solid #e3e9e4; flex-wrap:wrap; }

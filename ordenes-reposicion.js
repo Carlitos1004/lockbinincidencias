@@ -2036,6 +2036,9 @@ const SE_REPONE = {
   [SIT.OK]: "No · pieza OK, sin cambios",
   [SIT.REV]: "Pendiente de revisar"
 };
+const entregaDe = f => f.estado === "Entregado" ? "Entregado"
+  : [SIT.POR, SIT.AMMI, SIT.PRE].includes(f.sit) ? "Pendiente de entregar"
+  : f.sit === SIT.REV ? "Por revisar" : "No se repone";
 const ORDEN_TIPO = t => { const i = TIPOS.indexOf(tipoCanonico(t || "")); return i < 0 ? 9 : i; };
 
 function situacionDe(c, est, cambio, pre) {
@@ -2218,9 +2221,9 @@ async function excelInforme(d, cliente) {
   });
 
   // ---- Datos planos (todas las OTs), filtrables
-  const COL = ["OT", "Orden", "MC", "Entrega del equipo", "Componente", "Serial retirado", "¿Se repone?", "Serial a entregar", "Cat.", "Albarán", "Fecha reposición", "Estado en reposición", "Presupuesto", "Lista", "Equipo completo", "Vandalismo", "Garantía", "Destino (revisión)", "Notas"];
-  const fila = f => [f.ot, f.rep, f.mc, f.entregaEq, f.tipo, f.retirado, SE_REPONE[f.sit] || f.sit, f.nuevo, f.cat, f.albaran, f.fecha, f.estado, f.pre, f.lista, f.completo, f.vand, f.garantia, f.destino, f.nota];
-  const anchos = [10, 9, 13, 12, 20, 16, 36, 16, 5, 14, 12, 22, 40, 18, 9, 10, 9, 36, 40];
+  const COL = ["OT", "Orden", "MC", "Entrega del equipo", "Componente", "Serial retirado", "¿Se repone?", "Entrega", "Serial a entregar", "Cat.", "Albarán", "Fecha reposición", "Estado en reposición", "Presupuesto", "Lista", "Equipo completo", "Vandalismo", "Garantía", "Destino (revisión)", "Notas"];
+  const fila = f => [f.ot, f.rep, f.mc, f.entregaEq, f.tipo, f.retirado, SE_REPONE[f.sit] || f.sit, entregaDe(f), f.nuevo, f.cat, f.albaran, f.fecha, f.estado, f.pre, f.lista, f.completo, f.vand, f.garantia, f.destino, f.nota];
+  const anchos = [10, 9, 13, 12, 20, 16, 36, 20, 16, 5, 14, 12, 22, 40, 18, 9, 10, 9, 36, 40];
   const hojaPlana = (nombre, filasH) => {
     const ws = wb.addWorksheet(nombre);
     const th = ws.addRow(COL); th.font = { bold: true, color: { argb: "FFFFFFFF" } }; th.eachCell(c => { c.fill = relleno("FF2E7D32"); c.alignment = { wrapText: true, vertical: "middle" }; });
