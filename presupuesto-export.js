@@ -39,7 +39,9 @@
 
   async function reunir() {
     const o = ordenes.find(x => x.id === ordenActual);
-    const ls = (lineasPorOrden[ordenActual] || []).slice().sort((a, b) => a.m_control.localeCompare(b.m_control) || (a.tipo_componente || "").localeCompare(b.tipo_componente || ""));
+    // El Excel y el resumen siguen el «Ordenar por» elegido en pantalla (por OT: OT y luego MC)
+    const porOt = (document.getElementById("lf-orden") || {}).value === "ot";
+    const ls = (lineasPorOrden[ordenActual] || []).slice().sort((a, b) => (porOt ? String(a.id_ot || "~").localeCompare(String(b.id_ot || "~"), undefined, { numeric: true }) : 0) || a.m_control.localeCompare(b.m_control) || (a.tipo_componente || "").localeCompare(b.tipo_componente || ""));
     if (!o || !ls.length) { alert("La orden está vacía."); return null; }
     {
       dicen("Reuniendo datos…");
