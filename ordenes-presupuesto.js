@@ -596,3 +596,148 @@ document.getElementById("man-anadir").addEventListener("click", async () => {
     if (ordenActual) pintarDetalle();
   });
 })();
+
+// =========================================================================
+// EQUIPOS A PRESUPUESTAR POR REGLA (todas las OT manuales del cliente de la orden)
+//  1) un componente con vandalismo = todo el equipo es vandalismo
+//  2) equipo que llegó sin alguno de sus componentes = pierde la garantía
+// Cada equipo se añade como UNA línea «Equipo completo»; sus demás piezas quedan ligadas al presupuesto como «cubiertas».
+// =========================================================================
+(function () {
+  const btn = document.getElementById("reglas-abrir");
+  if (!btn) return;
+  const TIPOS4 = ["Módulo de Control", "Lector Electrónico", "Cierre Electrónico", "Batería"];
+  const UNICOS = ["Batería", "Lector Electrónico", "Cierre Electrónico"];
+  const canon = t => /bater/i.test(t || "") ? "Batería" : (t || "");
+  const sig = t => ({ "Módulo de Control": "MC", "Lector Electrónico": "LE", "Cierre Electrónico": "CE", "Batería": "BA" }[canon(t)] || t);
+
+  async function candidatos(o) {
+    const clientes = (o.cliente || "").split(" / ").map(x => x.trim()).filter(Boolean);
+    const { data: ots } = await supabaseClient.from("ordenes_trabajo").select("id_ot, cliente").eq("origen", "libre").in("cliente", clientes);
+    const ids = (ots || []).map(x => x.id_ot);
+    if (!ids.length) return [];
+    const { data: comps, error } = await traerTodo(() => supabaseClient.from("componentes_retirados")
+      .select("id, m_control, tipo_componente, serial_retirado, id_ot, vandalismo, destino, repo_estado, repo_serial_nuevo, devuelto").in("id_ot", ids).order("id"));
+    if (error) throw error;
+    const { data: falt } = await supabaseClient.from("reposicion_faltantes").select("id_ot, m_control, tipo_componente, decision").in("id_ot", ids);
+    const { data: eqs } = await supabaseClient.from("reposicion_equipos").select("id_ot, m_control, tipo_reposicion").in("id_ot", ids);
+    // piezas que ya figuran en algún presupuesto (visibles o cubiertas)
+    const usadaEn = {};
+    ordenes.forEach(or => [...(lineasPorOrden[or.id] || []), ...(cubiertasPorOrden[or.id] || [])].forEach(l => { if (l.componente_id) usadaEn[String(l.componente_id)] = codigo(or.numero); }));
+    const grupos = {};
+    (comps || []).filter(c => /^MC\d+$/i.test(c.m_control || "")).forEach(c => { (grupos[c.id_ot + "|" + c.m_control] = grupos[c.id_ot + "|" + c.m_control] || []).push(c); });
+    const out = [];
+    Object.entries(grupos).forEach(([k, piezas]) => {
+      const [ot, mc] = k.split("|");
+      let motivo = "";
+      if (piezas.some(c => c.vandalismo)) motivo = "vandalismo";
+      else {
+        const t = ((eqs || []).find(e => e.id_ot === ot && e.m_control === mc) || {}).tipo_reposicion;
+        const llegaron = [...new Set(piezas.map(c => canon(c.tipo_componente)))];
+        const exigidos = UNICOS.includes(t) ? [t] : t === "Piezas" ? TIPOS4 : (llegaron.length === 1 && UNICOS.includes(llegaron[0])) ? llegaron : TIPOS4;
+        const faltan = exigidos.filter(x => !llegaron.includes(x) && !(falt || []).some(f => f.id_ot === ot && f.m_control === mc && canon(f.tipo_componente) === x && f.decision));
+        if (faltan.length) motivo = "equipo incompleto (faltan " + faltan.map(sig).join(", ") + ")";
+      }
+      if (!motivo) return;
+      const entregadas = piezas.filter(c => c.repo_estado === "Entregado" || c.repo_serial_nuevo || ((c.destino || "").includes("Devolver al cliente") && c.devuelto)).length;
+      const enPre = [...new Set(piezas.map(c => usadaEn[String(c.id)]).filter(Boolean))];
+      const libres = piezas.filter(c => !usadaEn[String(c.id)]);
+      const enEstaOrden = (lineasPorOrden[o.id] || []).concat(cubiertasPorOrden[o.id] || []).some(l => l.m_control === mc && (!l.id_ot || l.id_ot === ot));
+      const completoAqui = (lineasPorOrden[o.id] || []).some(l => l.m_control === mc && l.alcance === "Equipo completo");
+      out.push({ ot, mc, motivo, piezas, entregadas, enPre, libres, enEstaOrden, completoAqui, bloqueado: completoAqui || (enPre.length > 0 && !enEstaOrden) });
+    });
+    return out.sort((a, b) => a.mc.localeCompare(b.mc));
+  }
+
+  async function anadir(o, g) {
+    const lineas = (lineasPorOrden[o.id] || []).filter(l => l.m_control === g.mc && (!l.id_ot || l.id_ot === g.ot));
+    const repr = g.piezas.find(c => c.vandalismo) || g.piezas.find(c => canon(c.tipo_componente) === "Módulo de Control") || g.piezas[0];
+    let padre = lineas[0];
+    if (padre) {
+      const { error } = await supabaseClient.from("presupuesto_lineas").update({ alcance: "Equipo completo" }).eq("id", padre.id);
+      if (error) throw error;
+      const otras = lineas.slice(1);
+      if (otras.length) {
+        const { error: e2 } = await supabaseClient.from("presupuesto_lineas").update({ cubierta_por_equipo: true, aprobada: padre.aprobada }).in("id", otras.map(l => l.id));
+        if (e2) throw e2;
+      }
+    } else {
+      const { data, error } = await supabaseClient.from("presupuesto_lineas").insert({ orden_id: o.id, m_control: g.mc, tipo_componente: repr.tipo_componente, serial: repr.serial_retirado,
+        id_ot: g.ot, componente_id: String(repr.id), aprobada: null, alcance: "Equipo completo" }).select().single();
+      if (error) throw error;
+      padre = data;
+    }
+    // el resto de piezas del equipo, ligadas al presupuesto como cubiertas
+    const yaLigadas = new Set(lineas.map(l => String(l.componente_id)).concat([String(padre.componente_id)]));
+    const nuevas = g.libres.filter(c => !yaLigadas.has(String(c.id))).map(c => ({ orden_id: o.id, m_control: g.mc, tipo_componente: c.tipo_componente, serial: c.serial_retirado,
+      id_ot: g.ot, componente_id: String(c.id), aprobada: padre.aprobada === undefined ? null : padre.aprobada, alcance: "Pieza", cubierta_por_equipo: true }));
+    if (nuevas.length) {
+      const { error } = await supabaseClient.from("presupuesto_lineas").insert(nuevas);
+      if (error) throw error;
+    }
+  }
+
+  btn.addEventListener("click", async () => {
+    const o = ordenes.find(x => x.id === ordenActual);
+    if (!o) return;
+    btn.disabled = true; const txt = btn.textContent; btn.textContent = "Buscando equipos…";
+    let lista;
+    try { lista = await candidatos(o); } catch (e) { alert("No se pudo cargar: " + (e.message || e)); btn.disabled = false; btn.textContent = txt; return; }
+    btn.disabled = false; btn.textContent = txt;
+
+    const fondo = document.createElement("div");
+    fondo.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;";
+    fondo.innerHTML = `<div style="background:#fff;border-radius:12px;width:min(1100px,96vw);max-height:92vh;display:flex;flex-direction:column;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid #e3e9e4;gap:10px;"><h3 style="margin:0">📋 Equipos a presupuestar por regla — ${esc(o.cliente || "")}</h3>
+        <button type="button" id="rg-cerrar" class="btn-secundario">✕ Cerrar</button></div>
+      <div style="padding:10px 20px;overflow:auto;flex:1;">
+        <p class="ot-meta" style="margin-top:0">Equipos de las OT manuales de este cliente con vandalismo en algún componente o que llegaron incompletos. Cada uno se añade como <b>equipo completo</b>; sus otras piezas quedan ligadas al presupuesto. Los que ya tienen piezas entregadas salen sin marcar: revísalos antes.</p>
+        <div class="materiales-controles" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="text" id="rg-texto" placeholder="Filtrar por MC u OT…">
+          <select id="rg-motivo"><option value="">Todos los motivos</option><option value="vandalismo">Vandalismo</option><option value="incompleto">Equipo incompleto</option></select>
+          <button type="button" id="rg-libres" class="btn-secundario">Marcar los visibles disponibles</button>
+          <button type="button" id="rg-ninguno" class="btn-secundario">Quitar marcas</button>
+          <span id="rg-contador" class="ot-meta"></span></div>
+        <table class="pre-tabla"><thead><tr><th></th><th>MC</th><th>OT</th><th>Motivo</th><th>Piezas</th><th>Entregadas</th><th>En presupuesto</th></tr></thead><tbody id="rg-cuerpo"></tbody></table>
+      </div>
+      <div style="padding:10px 20px;border-top:1px solid #e3e9e4;display:flex;gap:10px;justify-content:flex-end;align-items:center;">
+        <span id="rg-estado" class="ot-meta"></span><button type="button" id="rg-anadir" class="btn-primario">Añadir como equipo completo</button></div></div>`;
+    document.body.appendChild(fondo);
+    const q = s => fondo.querySelector(s);
+    const cerrar = () => fondo.remove();
+    q("#rg-cerrar").addEventListener("click", cerrar);
+    fondo.addEventListener("click", e => { if (e.target === fondo) cerrar(); });
+    const marcados = new Set(lista.filter(g => !g.bloqueado && g.entregadas === 0).map(g => g.ot + "|" + g.mc));
+    const visibles = () => {
+      const t = q("#rg-texto").value.trim().toLowerCase(), m = q("#rg-motivo").value;
+      return lista.filter(g => (!t || g.mc.toLowerCase().includes(t) || g.ot.toLowerCase().includes(t)) && (!m || g.motivo.startsWith(m)));
+    };
+    const pintar = () => {
+      const v = visibles();
+      q("#rg-cuerpo").innerHTML = v.map(g => {
+        const k = g.ot + "|" + g.mc;
+        const estado = g.completoAqui ? "✅ Ya como equipo completo aquí" : g.enPre.length ? (g.enEstaOrden ? "En esta orden (parcial)" : "Ya en " + g.enPre.join(", ")) : "—";
+        return `<tr ${g.bloqueado ? 'style="opacity:.55"' : ""}><td><input type="checkbox" class="rg-chk" data-k="${esc(k)}" ${marcados.has(k) ? "checked" : ""} ${g.bloqueado ? "disabled" : ""}></td>
+          <td><strong>${esc(g.mc)}</strong></td><td>${esc(g.ot)}</td><td>${esc(g.motivo)}</td><td>${esc(g.piezas.map(c => sig(c.tipo_componente)).join(" · "))}</td>
+          <td>${g.entregadas ? "⚠️ " + g.entregadas : "0"}</td><td>${esc(estado)}</td></tr>`;
+      }).join("") || '<tr><td colspan="7">Ningún equipo coincide.</td></tr>';
+      q("#rg-contador").textContent = `${marcados.size} marcados · ${v.length} visibles de ${lista.length}`;
+    };
+    fondo.addEventListener("change", e => { if (e.target.classList.contains("rg-chk")) { e.target.checked ? marcados.add(e.target.dataset.k) : marcados.delete(e.target.dataset.k); pintar(); } });
+    q("#rg-texto").addEventListener("input", pintar); q("#rg-motivo").addEventListener("change", pintar);
+    q("#rg-libres").addEventListener("click", () => { visibles().filter(g => !g.bloqueado).forEach(g => marcados.add(g.ot + "|" + g.mc)); pintar(); });
+    q("#rg-ninguno").addEventListener("click", () => { marcados.clear(); pintar(); });
+    q("#rg-anadir").addEventListener("click", async () => {
+      const elegidos = lista.filter(g => marcados.has(g.ot + "|" + g.mc) && !g.bloqueado);
+      if (!elegidos.length) { alert("Marca al menos un equipo."); return; }
+      if (!confirm(`¿Añadir ${elegidos.length} equipo(s) completos a ${codigo(o.numero)}?`)) return;
+      q("#rg-anadir").disabled = true;
+      try {
+        for (let i = 0; i < elegidos.length; i++) { q("#rg-estado").textContent = `Añadiendo ${i + 1}/${elegidos.length}…`; await anadir(o, elegidos[i]); }
+      } catch (e) { alert("No se pudo añadir: " + (e.message || e) + "\n(¿Corriste el SQL 119?)"); q("#rg-anadir").disabled = false; await cargar(); pintarDetalle(); return; }
+      cerrar();
+      await cargar(); pintarDetalle(); cargarDisponibles();
+    });
+    pintar();
+  });
+})();

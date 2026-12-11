@@ -39,7 +39,7 @@
   /* El botón «Cerrar» de estas ventanas hereda un estilo global de botón redondo flotante: aquí es un botón normal */
   .modal-resumen-caja .modal-cerrar { position:static; width:auto; height:auto; border-radius:10px; padding:8px 14px; font-size:.9rem; }
   .nl-picker { margin:10px 0; max-width:900px; }
-  .nl-picker-lista { max-height:280px; overflow:auto; border:1px solid #e3e9e4; border-radius:10px; padding:8px 10px; display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:4px 14px; background:#fff; margin-top:8px; }
+  .nl-picker-lista { max-height:420px; overflow:auto; border:1px solid #e3e9e4; border-radius:10px; padding:8px 10px; display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:4px 14px; background:#fff; margin-top:8px; }
   .nl-item { display:flex; align-items:center; gap:6px; margin:0 !important; font-size:.92em; font-weight:400 !important; cursor:pointer; }
   .nl-item small { color:#666; }
   .modal-x { flex:none; width:36px; height:36px; border-radius:50%; border:1.5px solid #cfd8d1; background:#fff; font-size:1.1em; line-height:1; cursor:pointer; color:#333; }
@@ -264,6 +264,7 @@
           <div class="materiales-controles" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
             <input type="text" id="nl-picker-texto" placeholder="Filtrar por MC…">
             <label style="display:flex;align-items:center;gap:5px;margin:0;"><input type="checkbox" id="nl-picker-sinlista" checked> Solo sin lista</label>
+            <label style="display:flex;align-items:center;gap:5px;margin:0;"><input type="checkbox" id="nl-picker-otras"> Incluir equipos pendientes de otras OT del cliente</label>
             <label style="display:flex;align-items:center;gap:5px;margin:0;"><input type="checkbox" id="nl-picker-pres"> Solo a presupuestar</label>
             <button type="button" id="nl-picker-todos" class="btn-secundario">Marcar visibles</button>
             <button type="button" id="nl-picker-ninguno" class="btn-secundario">Quitar marcas</button>

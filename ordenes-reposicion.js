@@ -1511,6 +1511,22 @@ async function procesarPegado(nombre, texto, tipo, activar, msg) {
 
 // Selector de MC de la orden para crear una lista sin escribirlos
 const seleccionNl = new Set();
+let otrasNl = [], otrasNlDe = "";
+async function cargarOtrasNl() {
+  const cont = document.getElementById("nl-picker-lista");
+  if (otrasNlDe === otActual) return;
+  const cli = clienteOtActual;
+  if (!cli) { otrasNl = []; return; }
+  cont.innerHTML = "<em>Cargando equipos de " + esc(cli) + " en otras OT…</em>";
+  const { data } = await traerComps(`cliente.eq."${cli}",cliente_original.eq."${cli}"`);
+  const grupos = {};
+  (data || []).filter(c => c.m_control && (c.orden_reposicion_ot || c.id_ot) !== otActual && !entregadaC(c)).forEach(c => {
+    const ot = c.orden_reposicion_ot || c.id_ot || "—";
+    (grupos[c.m_control] = grupos[c.m_control] || { ots: new Set() }).ots.add(ot);
+  });
+  otrasNl = Object.entries(grupos).map(([mc, g]) => ({ clave: mc, mc, estado: "Pendiente en " + [...g.ots].sort().join(" · "), lista: "", tipo: "otra OT", pres: false }));
+  otrasNlDe = otActual;
+}
 function renderPickerNl() {
   const cont = document.getElementById("nl-picker-lista");
   if (!cont) return;
@@ -1527,7 +1543,12 @@ function renderPickerNl() {
   compsOtActual.filter(c => !c.m_control && tipoCanonico(c.tipo_componente) === "Batería" && c.serial_retirado).forEach(c => {
     items.push({ clave: c.serial_retirado, mc: "Sin MC · " + c.serial_retirado, estado: estadoCasilla(c), lista: c.repo_lista || "", tipo: "🔋 batería sin MC", pres: estadoCasilla(c) === "Presupuesto pendiente" });
   });
-  const vis = items.filter(i => (!txt || i.mc.toLowerCase().includes(txt)) && (!soloSinLista || !i.lista) && (!soloPres || i.pres));
+  // Equipos del mismo cliente con piezas pendientes en otras OT (al crear la lista se traen a esta orden)
+  if (document.getElementById("nl-picker-otras").checked) {
+    const yaEn = new Set(items.map(i => i.clave));
+    otrasNl.forEach(i => { if (!yaEn.has(i.clave)) items.push(i); });
+  }
+  const vis = items.filter(i => (!txt || i.mc.toLowerCase().includes(txt) || (i.estado || "").toLowerCase().includes(txt)) && (!soloSinLista || !i.lista) && (!soloPres || i.pres));
   cont.innerHTML = vis.map(i => `<label class="nl-item"><input type="checkbox" class="nl-chk" value="${esc(i.clave)}" ${seleccionNl.has(i.clave) ? "checked" : ""}>
     <strong>${esc(i.mc)}</strong> <small>${esc(i.estado)}${i.lista ? " · 📋 " + esc(i.lista) : ""}${i.tipo ? " · " + esc(i.tipo) : ""}${i.pres ? " · 💰 a presupuestar" : ""}</small></label>`).join("") || "<em>Ningún equipo coincide.</em>";
   document.getElementById("nl-picker-contador").textContent = `${seleccionNl.size} marcados · ${vis.length} visibles de ${items.length}`;
@@ -1542,6 +1563,7 @@ function renderPickerNl() {
     document.getElementById("nl-picker-contador").textContent = document.getElementById("nl-picker-contador").textContent.replace(/^\d+ marcados/, seleccionNl.size + " marcados");
   });
   ["nl-picker-texto", "nl-picker-sinlista", "nl-picker-pres"].forEach(id => document.getElementById(id).addEventListener(id === "nl-picker-texto" ? "input" : "change", renderPickerNl));
+  document.getElementById("nl-picker-otras").addEventListener("change", async e => { if (e.target.checked) await cargarOtrasNl(); renderPickerNl(); });
   document.getElementById("nl-picker-todos").addEventListener("click", () => { (cont._visibles || []).forEach(k => seleccionNl.add(k)); renderPickerNl(); });
   document.getElementById("nl-picker-ninguno").addEventListener("click", () => { seleccionNl.clear(); renderPickerNl(); });
 })();
