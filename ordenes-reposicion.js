@@ -2026,6 +2026,18 @@ const SIT = {
 };
 const SIT_ORDEN = [SIT.REP, SIT.POR, SIT.AMMI, SIT.PRE, SIT.VAND, SIT.RECH, SIT.OK, SIT.REV];
 
+const SE_REPONE = {
+  [SIT.REP]: "Sí · ya repuesto",
+  [SIT.POR]: "Sí · sin coste (pendiente de entregar)",
+  [SIT.AMMI]: "Sí · en AMMI (garantía)",
+  [SIT.PRE]: "Solo con presupuesto",
+  [SIT.VAND]: "No · vandalismo, hay que presupuestar",
+  [SIT.RECH]: "No · rechazado / acordado no reponer",
+  [SIT.OK]: "No · pieza OK, sin cambios",
+  [SIT.REV]: "Pendiente de revisar"
+};
+const ORDEN_TIPO = t => { const i = TIPOS.indexOf(tipoCanonico(t || "")); return i < 0 ? 9 : i; };
+
 function situacionDe(c, est, cambio, pre) {
   if (est === "Entregado" && cambio) return SIT.REP;
   if (pre) return SIT.PRE;
@@ -2047,7 +2059,8 @@ function filasInformeOtActual() {
     const est = estadoCasilla(c), cambio = cuentaComoReposicion(c, est), pre = presPorComp[String(c.id)] || null;
     const eq = c.m_control && equiposCompletos[c.m_control];
     filas.push({
-      ot: otActual, rep, mc: c.m_control || "Sin MC", tipo: tipoCanonico(c.tipo_componente || ""), retirado: c.serial_retirado || "",
+      ot: otActual, rep, mc: c.m_control || "Sin MC", cliente: c.cliente || clienteOtActual || "", entregaEq: (c.m_control && fechasEntrega[c.m_control]) ? String(fechasEntrega[c.m_control]).slice(0, 10) : "",
+      tipo: tipoCanonico(c.tipo_componente || ""), retirado: c.serial_retirado || "",
       sit: situacionDe(c, est, cambio, pre), estado: est,
       pre: pre ? `PRE-${String(pre.numero).padStart(3, "0")}${pre.oferta ? " (" + pre.oferta + ")" : ""}: ${pre.aprobada === true ? "aprobada" : pre.aprobada === false ? "rechazada" : "pendiente de respuesta"} · ${pre.estado}` : "",
       nuevo: c.repo_serial_nuevo || "", cat: c.repo_categoria ? c.repo_categoria + "ª" : "", albaran: c.repo_albaran || "",
@@ -2060,12 +2073,12 @@ function filasInformeOtActual() {
   faltantes.filter(f => f.id_ot === otActual && f.decision).forEach(f => {
     const est = estadoFalt(f);
     const sit = est === "Entregado" ? SIT.REP : est === "Sin reposición (acordado)" ? SIT.RECH : SIT.POR;
-    filas.push({ ot: otActual, rep, mc: f.m_control, tipo: f.tipo_componente, retirado: "(no llegó)", sit, estado: est || "", pre: "",
+    filas.push({ ot: otActual, rep, mc: f.m_control, cliente: clienteOtActual || "", entregaEq: fechasEntrega[f.m_control] ? String(fechasEntrega[f.m_control]).slice(0, 10) : "", tipo: f.tipo_componente, retirado: "(no llegó)", sit, estado: est || "", pre: "",
       nuevo: f.serial_nuevo || "", cat: "", albaran: f.albaran || "", fecha: f.fecha_entrega ? String(f.fecha_entrega).slice(0, 10) : "",
       lista: (equiposCompletos[f.m_control] && equiposCompletos[f.m_control].lista) || "", vand: "", garantia: "", destino: "Pieza que no llegó: " + f.decision,
       completo: "", nota: f.nota || "" });
   });
-  return filas.sort((a, b) => String(a.mc).localeCompare(b.mc) || String(a.tipo).localeCompare(b.tipo));
+  return filas.sort((a, b) => String(a.mc).localeCompare(b.mc) || ORDEN_TIPO(a.tipo) - ORDEN_TIPO(b.tipo));
 }
 
 let datosInforme = null;   // { filas, ots }
@@ -2100,9 +2113,9 @@ function resumenInforme(d) {
 
 function excelInforme(d, cliente) {
   const libro = XLSX.utils.book_new();
-  const COL = ["OT", "Orden", "MC", "Componente", "Serial retirado", "Situación", "Estado en reposición", "Presupuesto", "Serial nuevo", "Cat.", "Albarán", "Fecha entrega", "Lista", "Vandalismo", "Garantía", "Destino (revisión)", "Equipo completo", "Notas"];
-  const fila = f => [f.ot, f.rep, f.mc, f.tipo, f.retirado, f.sit, f.estado, f.pre, f.nuevo, f.cat, f.albaran, f.fecha, f.lista, f.vand, f.garantia, f.destino, f.completo, f.nota];
-  const anchos = [10, 9, 13, 20, 16, 34, 22, 40, 14, 5, 14, 12, 18, 10, 9, 36, 9, 40].map(w => ({ wch: w }));
+  const COL = ["OT", "Orden", "MC", "Entrega del equipo", "Componente", "Serial retirado", "¿Se repone?", "Serial a entregar", "Cat.", "Albarán", "Fecha reposición", "Estado en reposición", "Presupuesto", "Lista", "Equipo completo", "Vandalismo", "Garantía", "Destino (revisión)", "Notas"];
+  const fila = f => [f.ot, f.rep, f.mc, f.entregaEq, f.tipo, f.retirado, SE_REPONE[f.sit] || f.sit, f.nuevo, f.cat, f.albaran, f.fecha, f.estado, f.pre, f.lista, f.completo, f.vand, f.garantia, f.destino, f.nota];
+  const anchos = [10, 9, 13, 12, 20, 16, 36, 16, 5, 14, 12, 22, 40, 18, 9, 10, 9, 36, 40].map(w => ({ wch: w }));
   const hoja = (nombre, filasH, cols, ancho) => {
     const ws = XLSX.utils.aoa_to_sheet([cols, ...filasH]);
     ws["!cols"] = ancho; ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: filasH.length, c: cols.length - 1 } }) };
@@ -2133,10 +2146,8 @@ function excelInforme(d, cliente) {
 
   // 2) Hojas por situación (las que necesita jefatura) y una por OT
   const sel = (...sits) => d.filas.filter(f => sits.includes(f.sit));
-  hoja("A presupuestar", sel(SIT.VAND, SIT.PRE).map(fila), COL, anchos);
-  hoja("Por reponer sin coste", sel(SIT.POR, SIT.AMMI).map(fila), COL, anchos);
-  hoja("Ya repuesto", sel(SIT.REP).map(fila), COL, anchos);
   d.ots.forEach(ot => hoja(ot, d.filas.filter(f => f.ot === ot).map(fila), COL, anchos));
+  hoja("A presupuestar", sel(SIT.VAND, SIT.PRE).map(fila), COL, anchos);
   XLSX.writeFile(libro, `Informe_${String(cliente || "cliente").replace(/[^A-Za-z0-9]+/g, "_")}_${d.ots.join("_")}.xlsx`);
 }
 
@@ -2147,7 +2158,7 @@ function abrirInformeOts() {
   cerrarModal("modal-informe");
   const m = document.createElement("div");
   m.id = "modal-informe"; m.className = "modal-resumen";
-  m.innerHTML = `<div class="modal-resumen-caja" style="max-width:1000px;">
+  m.innerHTML = `<div class="modal-resumen-caja">
     <div class="modal-resumen-cab"><h3>📑 Informe por OT</h3><button type="button" class="modal-x">✕</button></div>
     <p class="modal-sub">Elige el cliente y las OTs que quieres juntar. Se genera un Excel con: resumen, lo que hay que presupuestar, lo que se puede reponer sin coste, lo ya repuesto y una hoja por OT.</p>
     <div class="materiales-controles" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
@@ -2181,3 +2192,19 @@ function abrirInformeOts() {
   });
 }
 (function () { const b = document.getElementById("btn-informe-ots"); if (b) b.addEventListener("click", abrirInformeOts); })();
+
+// Descarga directa del informe de la orden abierta (cada equipo con sus piezas, seriales y qué se repone)
+(function () {
+  const b = document.getElementById("btn-informe-orden");
+  if (!b) return;
+  b.addEventListener("click", async () => {
+    if (typeof XLSX === "undefined") { alert("No se cargó la librería de Excel. Recarga la página."); return; }
+    if (!otActual) return;
+    const txt = b.textContent; b.disabled = true; b.textContent = "Generando…";
+    try {
+      const d = await generarInforme([otActual], { set textContent(v) { b.textContent = v; } });
+      excelInforme(d, clienteOtActual);
+    } catch (e) { console.error(e); alert("No se pudo generar el informe: " + (e.message || e)); }
+    b.disabled = false; b.textContent = txt;
+  });
+})();

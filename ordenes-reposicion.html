@@ -28,7 +28,7 @@
   .modal-resumen { position:fixed; inset:0; background:rgba(20,30,22,.5); z-index:1000; display:flex; align-items:center; justify-content:center; padding:14px; }
   #modal-sims-rep .modal-resumen-caja { max-width:min(1180px, 96vw); }
   #modal-sims-rep td { white-space:nowrap; }
-  .modal-resumen-caja { background:#fff; border-radius:14px; max-width:860px; width:100%; max-height:90vh; overflow:auto; padding:18px 20px; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+  .modal-resumen-caja { background:#fff; border-radius:14px; max-width:min(1150px, 96vw); width:100%; max-height:92vh; overflow:auto; padding:18px 20px; box-shadow:0 12px 40px rgba(0,0,0,.25); }
   .modal-resumen-cab { display:flex; justify-content:space-between; align-items:center; }
   .modal-resumen-cab h3 { margin:0; }
   /* Ventanas: cabecera y botones siempre visibles; solo el contenido se desplaza */
@@ -173,7 +173,7 @@
   <div id="detalle" hidden>
     <h2 id="detalle-titulo" style="margin-top:26px;"></h2>
     <div id="detalle-resumen" class="resumen-cliente"></div>
-    <div style="margin:10px 0;"><button type="button" id="btn-resumen-comp" class="btn-resumen-comp">📊 Resumen de componentes</button> <button type="button" id="btn-materiales" class="btn-resumen-comp">🔧 Materiales usados</button> <button type="button" id="btn-seriales" class="btn-resumen-comp">🔢 Seriales usados</button> <button type="button" id="btn-sims-rep" class="btn-resumen-comp">📶 SIMs de la reposición</button></div>
+    <div style="margin:10px 0;"><button type="button" id="btn-resumen-comp" class="btn-resumen-comp">📊 Resumen de componentes</button> <button type="button" id="btn-materiales" class="btn-resumen-comp">🔧 Materiales usados</button> <button type="button" id="btn-seriales" class="btn-resumen-comp">🔢 Seriales usados</button> <button type="button" id="btn-informe-orden" class="btn-resumen-comp">📥 Descargar informe de la orden</button> <button type="button" id="btn-sims-rep" class="btn-resumen-comp">📶 SIMs de la reposición</button></div>
 
     <div id="orep-tabs" class="orep-tabs">
       <button type="button" data-tab="equipos" class="orep-tab-activa">📦 Equipos</button>
