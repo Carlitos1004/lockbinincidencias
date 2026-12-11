@@ -38,8 +38,28 @@ async function cargarReposiciones() {
     componentesPorReposicion[c.reposicion_id].push(c);
   });
 
+  await cargarPresupuestos();
   renderResumen();
   renderTabla();
+}
+
+// Equipos de esta orden que están en alguna orden de presupuesto: {mc: ["PRE-008 · pendiente", ...]}
+let presPorMc = {};
+async function cargarPresupuestos() {
+  presPorMc = {};
+  try {
+    const mcs = [...new Set(reposicionesData.map(r => r.mc))];
+    for (let i = 0; i < mcs.length; i += 100) {
+      const { data } = await supabaseClient.from("presupuesto_lineas").select("m_control, alcance, aprobada, cubierta_por_equipo, ordenes_presupuesto(numero)").in("m_control", mcs.slice(i, i + 100));
+      (data || []).forEach(l => {
+        if (l.cubierta_por_equipo) return;
+        const n = l.ordenes_presupuesto && l.ordenes_presupuesto.numero;
+        const txt = "PRE-" + String(n || "").padStart(3, "0") + " · " + (l.aprobada === true ? "aprobado" : l.aprobada === false ? "rechazado" : "pendiente");
+        const arr = (presPorMc[l.m_control] = presPorMc[l.m_control] || []);
+        if (!arr.includes(txt)) arr.push(txt);
+      });
+    }
+  } catch (e) { console.warn("Presupuestos no disponibles:", e); }
 }
 
 function renderResumen() {
@@ -133,7 +153,7 @@ function renderTabla() {
 
     return `
       <tr class="${r.tipo_registro === 'NO REPONER' ? 'fila-alerta' : ''}">
-        <td>${r.mc}</td>
+        <td>${r.mc}${(presPorMc[r.mc] || []).map(t => `<br><span class="ot-meta" title="Presupuesto">💰 ${t}</span>`).join("")}</td>
         <td>${r.caja || "—"}</td>
         <td>${r.tipo_registro}</td>
         <td>${r.fecha_entrega_original ? new Date(r.fecha_entrega_original).toLocaleDateString("es-ES") : "—"}</td>

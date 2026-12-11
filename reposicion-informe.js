@@ -41,9 +41,10 @@
           const rv = revMc.filter(x => canon(x.tipo_componente) === canon(c.tipo_componente)).pop() || {};
           return { tipo: c.tipo_componente, cat: c.categoria || "", retirado: rv.serial_retirado || "—", destino: limpiar(rv.destino) || "—", vand: rv.vandalismo ? "Sí" : "", nuevo: c.serial_nuevo || "" };
         });
-        return { r, origen, estado, entrega, noRep, filas,
+        const pres = (typeof presPorMc !== "undefined" && presPorMc[r.mc]) ? presPorMc[r.mc].join(" / ") : "";
+        return { r, origen, pres, estado, entrega, noRep, filas,
           cab: [r.mc, r.caja ? "Caja " + String(r.caja).replace(/^caja\s*/i, "") : "", r.tipo_registro, "Origen: " + origen, r.cliente || "", "Entrega original: " + (fmt(r.fecha_entrega_original) || "—"),
-            estado === "Repuesto" ? "Repuesto el " + (fmt(r.fecha_reposicion) || "—") : estado].filter(Boolean).join("  ·  "),
+            estado === "Repuesto" ? "Repuesto el " + (fmt(r.fecha_reposicion) || "—") : estado, pres ? "💰 " + pres : ""].filter(Boolean).join("  ·  "),
           sub: [r.motivo ? "Motivo: " + r.motivo : "", r.notas ? "Notas: " + r.notas : ""].filter(Boolean).join("  ·  ") };
       });
 
@@ -95,10 +96,10 @@
 
       // Datos planos filtrables
       const wd = wb.addWorksheet("Datos (filtrable)");
-      const COL = ["MC", "Caja", "Origen", "Tipo", "Entrega original", "Componente", "Categoría", "Serial retirado", "Serial nuevo", "Entrega", "Fecha reposición", "Destino (revisión)", "Vandalismo", "Motivo (no reponer)", "Notas"];
+      const COL = ["MC", "Caja", "Origen", "Tipo", "Entrega original", "Componente", "Categoría", "Serial retirado", "Serial nuevo", "Entrega", "Fecha reposición", "Destino (revisión)", "Vandalismo", "Motivo (no reponer)", "Notas", "Presupuesto"];
       const th = wd.addRow(COL); th.font = { bold: true, color: { argb: "FFFFFFFF" } }; th.eachCell(c => { c.fill = rell("FF2E7D32"); c.alignment = { wrapText: true, vertical: "middle" }; });
-      bloques.forEach(b => b.filas.forEach(f => wd.addRow([b.r.mc, b.r.caja || "", b.origen, b.r.tipo_registro, fmt(b.r.fecha_entrega_original), f.tipo, f.cat, f.retirado, f.nuevo, b.entrega, fmt(b.r.fecha_reposicion), f.destino, f.vand, b.r.motivo || "", b.r.notas || ""])));
-      [13, 10, 14, 12, 14, 20, 14, 16, 16, 20, 14, 36, 10, 30, 30].forEach((w, i) => { wd.getColumn(i + 1).width = w; });
+      bloques.forEach(b => b.filas.forEach(f => wd.addRow([b.r.mc, b.r.caja || "", b.origen, b.r.tipo_registro, fmt(b.r.fecha_entrega_original), f.tipo, f.cat, f.retirado, f.nuevo, b.entrega, fmt(b.r.fecha_reposicion), f.destino, f.vand, b.r.motivo || "", b.r.notas || "", b.pres])));
+      [13, 10, 14, 12, 14, 20, 14, 16, 16, 20, 14, 36, 10, 30, 30, 26].forEach((w, i) => { wd.getColumn(i + 1).width = w; });
       wd.views = [{ state: "frozen", ySplit: 1 }];
       wd.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: COL.length } };
 
