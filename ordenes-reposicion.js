@@ -101,11 +101,37 @@ function estadoFalt(f) {
   return "Sin reposición (acordado)";
 }
 
+// ---------- Reglas de presupuesto de un equipo (acordadas en dic. 2026, órdenes manuales) ----------
+//  1) Si un componente tiene vandalismo, TODO el equipo se toma como vandalismo.
+//  2) Si el equipo llega sin alguno de sus componentes, pierde la garantía y se presupuesta.
+// Lo que ya está entregado, serializado o ajustado a mano no se toca. Una decisión ya tomada sobre una pieza que no llegó se respeta.
+// Devuelve "vandalismo", "equipo incompleto" o "".
+function reglaEquipo(delEq, mc, ot) {
+  if (!mc || !delEq.length) return "";
+  if (delEq.some(x => x.vandalismo)) return "vandalismo";
+  const t = (equiposCompletos[mc] || {}).tipo_reposicion;
+  const llegaron = [...new Set(delEq.map(x => tipoCanonico(x.tipo_componente)))];
+  const exigidos = TIPOS_UNICOS.includes(t) ? [t]
+    : t === "Piezas" ? TIPOS
+    : (llegaron.length === 1 && TIPOS_UNICOS.includes(llegaron[0])) ? llegaron : TIPOS;   // si llegó solo un componente, es una reposición de ese componente
+  const sinResolver = exigidos.some(tp => !llegaron.includes(tp) && !faltantes.some(f => f.id_ot === ot && f.m_control === mc && f.tipo_componente === tp && f.decision));
+  return sinResolver ? "equipo incompleto" : "";
+}
+function reglaPresupuesto(c) {
+  if (!c.m_control) return "";
+  const ot = c.orden_reposicion_ot || c.id_ot;
+  const pool = compsOtActual.indexOf(c) >= 0 ? compsOtActual : compsManuales;
+  return reglaEquipo(pool.filter(x => x.m_control === c.m_control && (x.orden_reposicion_ot || x.id_ot) === ot), c.m_control, ot);
+}
+// Estado de una casilla, con o sin pieza
+const estadoX = x => x.comp ? estadoCasilla(x.comp) : (estadoFalt(x.falt) || (x.reglaPres ? "Presupuesto pendiente" : null));
+
 // ---------- Estado de una casilla ----------
 function estadoCasilla(c) {
   if (c.repo_estado) return c.repo_estado;
   // Por defecto todo se repone desde stock, salvo lo que está bien o ya entregado
   const auto = estadoAutomatico(c);
+  if (auto !== "Entregado" && !c.repo_serial_nuevo && !c.devuelto && reglaPresupuesto(c)) return "Presupuesto pendiente";
   // Batería en buen estado de un equipo en lista "solo batería" (o cuya batería OK se reutiliza en otro): igualmente se entrega una nueva
   if (auto === "Listo (sin cambios)" && c.m_control && tipoCanonico(c.tipo_componente) === "Batería") {
     const eq = equiposCompletos[c.m_control];
@@ -130,6 +156,7 @@ function estadoAutomatico(c) {
 
 // "Repuesto desde stock" + categoría: p. ej. "Repuesto desde stock · 2ª cat."
 const etiquetaEstado = (c, est) => {
+  if (est === "Presupuesto pendiente") { const r = reglaPresupuesto(c); return "Presupuesto pendiente" + (r ? " · " + r : ""); }
   if (est === "Repuesto desde stock" && c && c.repo_serial_nuevo) est = "Serializado · pendiente de OK";
   else if (est === "Repuesto desde stock" || est === "Por reponer de stock") est = "Reponer desde Stock";
   return est + (c && c.repo_categoria ? " · " + c.repo_categoria + "ª cat." : "");
@@ -140,6 +167,7 @@ const selCategoria = (c, dis = "") => `<select class="sel-cat" ${dis} title="Cat
     <option value="2" ${c.repo_categoria === 2 ? "selected" : ""}>2ª categoría</option></select>`;
 
 function claseEstado(e) {
+  if (e === "Presupuesto pendiente") return "orep-falta";
   if (e === "Entregado") return "orep-info";
   if (RESUELTOS.has(e)) return "orep-ok";
   if (e === "Repuesto desde stock" || e === "Por reponer de stock") return "orep-reponer";
@@ -151,6 +179,7 @@ function categoriaCasilla(c) {
   const d = c.destino || "";
   if (presPorComp[String(c.id)]) return "Presupuesto";
   if (d.includes("Devolver al cliente")) return "Equipo OK";
+  if (reglaPresupuesto(c) === "vandalismo") return "Vandalismo sin presupuesto";
   if (d === DESTINO_AMMI) return (c.vandalismo || c.garantia_cliente === "NO") ? "Vandalismo sin presupuesto" : "Garantía (AMMI)";
   if (d.includes("Stock") || d.includes("Desechar")) return "Por reponer de stock";
   return "Sin clasificar";
@@ -192,7 +221,7 @@ function aplicarTipoBateria(m) {
   if (tipoU === "Piezas") return;
   m.casillas = m.casillas.filter(x => x.tipo === tipoU);
   const x = m.casillas[0];
-  const est = x ? (x.comp ? estadoCasilla(x.comp) : estadoFalt(x.falt)) : null;
+  const est = x ? estadoX(x) : null;
   m.faltan = (!est) ? [tipoU] : [];
   if (m.faltan.length) m.estadoMc = "Incompleto";
   else if (est === "Entregado") m.estadoMc = "Entregado";
@@ -208,22 +237,23 @@ function agruparPorMc(comps, idOt) {
     (grupos[c.m_control] = grupos[c.m_control] || []).push(c);
   });
   return Object.entries(grupos).map(([mc, lista]) => {
+    const regla = reglaEquipo(lista, mc, idOt);
     const casillas = TIPOS.map(t => {
       const delTipo = lista.filter(c => tipoCanonico(c.tipo_componente) === t);
       // si hay dos del mismo tipo (ej. una batería desechada y otra nueva), preferimos la que no se desechó
       delTipo.sort((a, b) => ((a.destino || "").includes("Desechar") ? 0 : 1) - ((b.destino || "").includes("Desechar") ? 0 : 1));
       const comp = delTipo.length ? delTipo[delTipo.length - 1] : null;
       const falt = comp ? null : (faltantes.find(f => f.id_ot === idOt && f.m_control === mc && f.tipo_componente === t) || null);
-      return { tipo: t, comp, falt };
+      return { tipo: t, comp, falt, reglaPres: !comp && !estadoFalt(falt) ? regla : "" };
     });
-    const faltan = casillas.filter(x => !x.comp && !estadoFalt(x.falt)).map(x => x.tipo);
-    const estados = casillas.map(x => x.comp ? estadoCasilla(x.comp) : estadoFalt(x.falt)).filter(Boolean);
+    const faltan = casillas.filter(x => !x.comp && !estadoFalt(x.falt) && !x.reglaPres).map(x => x.tipo);
+    const estados = casillas.map(estadoX).filter(Boolean);
     let estadoMc;
     if (faltan.length) estadoMc = "Incompleto";
     else if (estados.every(e => e === "Entregado")) estadoMc = "Entregado";
     else if (estados.every(e => RESUELTOS.has(e))) estadoMc = "Listo para entregar";
     else estadoMc = "En proceso";
-    return { mc, casillas, faltan, estadoMc, cliente: lista[0].cliente };
+    return { mc, casillas, faltan, estadoMc, cliente: lista[0].cliente, regla };
   }).sort((a, b) => a.mc.localeCompare(b.mc));
 }
 
@@ -524,7 +554,7 @@ let ctxResumen = { nombre: "", equipos: [], sinMc: [] };
 
 // Una pieza cuenta como "a reponer / repuesta" salvo que esté bien, rechazada o reparada
 function cuentaComoReposicion(c, est) {
-  if (["Listo (sin cambios)", "Sin reposición (acordado)", "Presupuesto rechazado", "Reparado recibido"].includes(est)) return false;
+  if (["Listo (sin cambios)", "Sin reposición (acordado)", "Presupuesto rechazado", "Reparado recibido", "Presupuesto pendiente"].includes(est)) return false;
   if (est === "Entregado") {
     // Entregado cuenta como material solo si se cambió la pieza: lleva serial nuevo, o su destino implicaba cambio.
     // Una pieza OK que se devuelve tal cual también acaba "Entregado" (se marcan las 4 piezas), pero no es material usado.
@@ -646,7 +676,7 @@ function htmlMc(m) {
   const filas = m.casillas.map(x => {
     if (!x.comp) {
       const f = x.falt;
-      const estF = estadoFalt(f);
+      const estF = estadoFalt(f) || (x.reglaPres ? "Presupuesto pendiente" : null);
       const dec = f && f.decision;
       return `<tr class="fila-falt" data-mc="${esc(m.mc)}" data-tipo="${esc(x.tipo)}">
         <td data-label="Componente">${esc(x.tipo)}</td><td data-label="Serial retirado">—</td><td data-label="Destino"><small>No llegó</small></td>
@@ -715,6 +745,7 @@ function htmlMc(m) {
       ${chkSel("mc:" + m.mc, modoSel(m))}<strong>${esc(m.mc)}</strong>
       ${otsOrigen.length ? `<span class="orep-badge orep-gris" title="OT de la que vienen las piezas">📍 ${esc(otsOrigen.join(" · "))}</span>` : ""}
       <span class="orep-badge ${claseMc(m.estadoMc)}">${esc(m.estadoMc)}</span>
+      ${m.regla && !esBat ? `<span class="orep-badge orep-falta" title="Regla acordada: vandalismo en un componente = todo el equipo es vandalismo; equipo incompleto = pierde la garantía. Va a presupuesto.">💰 A presupuestar · ${esc(m.regla)}</span>` : ""}
       ${badgeAlbaran(albaranesDe(m))}
       ${esBat ? '<span class="orep-badge orep-info">🔋 Solo batería</span>' : ""}
       ${eqc.bateria_ok ? `<span class="orep-badge orep-ok">🔁 Batería OK: se usa en ${esc(eqc.bateria_ok_destino || "otro equipo")} · este equipo recibe una nueva</span>` : ""}
@@ -2017,7 +2048,7 @@ function abrirSimsReposicion(filtro) {
 const SIT = {
   REP: "✅ Repuesto al cliente",
   PRE: "💰 En presupuesto",
-  VAND: "🔨 Vandalismo: falta presupuestar",
+  VAND: "🔨 A presupuestar (vandalismo / equipo incompleto)",
   POR: "📦 Por reponer (sin coste)",
   AMMI: "🔧 En AMMI (garantía)",
   RECH: "❌ Sin reposición (rechazado / acordado)",
@@ -2031,13 +2062,14 @@ const SE_REPONE = {
   [SIT.POR]: "Sí · sin coste (pendiente de entregar)",
   [SIT.AMMI]: "Sí · en AMMI (garantía)",
   [SIT.PRE]: "Solo con presupuesto",
-  [SIT.VAND]: "No · vandalismo, hay que presupuestar",
+  [SIT.VAND]: "No · hay que presupuestar",
   [SIT.RECH]: "No · rechazado / acordado no reponer",
   [SIT.OK]: "No · pieza OK, sin cambios",
   [SIT.REV]: "Pendiente de revisar"
 };
 const entregaDe = f => f.estado === "Entregado" ? "Entregado"
   : [SIT.POR, SIT.AMMI, SIT.PRE].includes(f.sit) ? "Pendiente de entregar"
+  : f.sit === SIT.VAND ? "A presupuestar"
   : f.sit === SIT.REV ? "Por revisar" : "No se repone";
 const ORDEN_TIPO = t => { const i = TIPOS.indexOf(tipoCanonico(t || "")); return i < 0 ? 9 : i; };
 
@@ -2081,6 +2113,15 @@ function filasInformeOtActual() {
       lista: (equiposCompletos[f.m_control] && equiposCompletos[f.m_control].lista) || "", vand: "", garantia: "", destino: "Pieza que no llegó: " + f.decision,
       completo: "", nota: f.nota || "" });
   });
+  // Piezas que no llegaron y no tienen decisión: por regla, el equipo se presupuesta
+  agruparPorMc(compsOtActual, otActual).forEach(m => {
+    aplicarTipoBateria(m);
+    m.casillas.filter(x => !x.comp && x.reglaPres).forEach(x => {
+      filas.push({ ot: otActual, rep, mc: m.mc, cliente: clienteOtActual || "", entregaEq: fechasEntrega[m.mc] ? String(fechasEntrega[m.mc]).slice(0, 10) : "", tipo: x.tipo, retirado: "(no llegó)",
+        sit: SIT.VAND, estado: "Presupuesto pendiente", pre: "", nuevo: "", cat: "", albaran: "", fecha: "", lista: (equiposCompletos[m.mc] && equiposCompletos[m.mc].lista) || "",
+        vand: "", garantia: "", destino: "Pieza que no llegó (" + x.reglaPres + "): el equipo pierde la garantía y se presupuesta", completo: "", nota: "" });
+    });
+  });
   return filas.sort((a, b) => String(a.mc).localeCompare(b.mc) || ORDEN_TIPO(a.tipo) - ORDEN_TIPO(b.tipo));
 }
 
@@ -2105,8 +2146,8 @@ function bloquesInformeOtActual() {
     const sub = [eqc.cambio_completo ? "🔄 Se cambia el equipo completo" : "", aCambiar.length ? "Cambiar: " + aCambiar.join(", ") : "Nada que cambiar", eqc.nota ? "Nota: " + eqc.nota : ""].filter(Boolean).join("  ·  ");
     const filas = m.casillas.map(x => {
       if (!x.comp) {
-        const estF = estadoFalt(x.falt);
-        return { tipo: x.tipo, retirado: "—", destino: "No llegó", estado: estF || "Falta — aclarar con el cliente", clase: estF ? claseEstado(estF) : "orep-falta",
+        const estF = estadoFalt(x.falt) || (x.reglaPres ? "Presupuesto pendiente · " + x.reglaPres : null);
+        return { tipo: x.tipo, retirado: "—", destino: "No llegó", estado: estF || "Falta — aclarar con el cliente", clase: estF ? claseEstado(estF.split(" · ")[0]) : "orep-falta",
           ajuste: (x.falt && x.falt.decision) || "Pendiente de aclarar", nuevo: (x.falt && x.falt.serial_nuevo) || "", cat: "" };
       }
       const c = x.comp, est = estadoCasilla(c), nota = notaCasilla(c);
@@ -2186,7 +2227,7 @@ async function excelInforme(d, cliente) {
   wsR.addRow([]);
   wsR.addRow(["Significado"]).font = { bold: true };
   [[SIT.REP, "Pieza cambiada y ya entregada al cliente (con su serial nuevo)."], [SIT.POR, "Se puede reponer sin coste y todavía no se ha entregado."], [SIT.AMMI, "Enviada a AMMI en garantía."],
-   [SIT.PRE, "Está en una orden de presupuesto (se indica cuál y en qué estado)."], [SIT.VAND, "Vandalismo / sin garantía y aún no está en ningún presupuesto: hay que añadirla."],
+   [SIT.PRE, "Está en una orden de presupuesto (se indica cuál y en qué estado)."], [SIT.VAND, "Equipo con vandalismo o incompleto (pierde la garantía) y aún sin presupuesto: hay que añadirlo."],
    [SIT.RECH, "El cliente rechazó el presupuesto o se acordó no reponerla."], [SIT.OK, "Pieza correcta, devuelta sin cambios."]].forEach(x => wsR.addRow(x));
   wsR.getColumn(1).width = 44; wsR.getColumn(2).width = 12; for (let k = 3; k <= 3 + SIT_ORDEN.length; k++) wsR.getColumn(k).width = 18;
 
