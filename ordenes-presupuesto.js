@@ -4,6 +4,9 @@
 //          Equipos repuestos   (o Presupuesto rechazado)
 // =========================================================================
 
+// Piezas cubiertas por una línea de «Equipo completo»: siguen en la base de datos ligadas a esta orden (para que Revisión, Reposición,
+// Garantías… las vean como «en presupuesto»), pero no salen como líneas de la tabla. Su aprobación copia la de la línea del equipo.
+let cubiertasPorOrden = {};   // orden_id -> [lineas con cubierta_por_equipo = true]
 let ordenes = [];          // ordenes_presupuesto
 let lineasPorOrden = {};   // orden_id -> [lineas]
 let ordenActual = null;
@@ -77,7 +80,7 @@ const canonTipo = t => /bater/i.test(t || "") ? "Batería" : (t || "");
 // Lee el estado de reposición de las piezas ligadas y la OT en la que va cada equipo aprobado
 async function cargarInfoReposicion() {
   compInfo = {}; otPorMc = {}; notaPorClave = {};
-  const todas = Object.values(lineasPorOrden).flat();
+  const todas = Object.values(lineasPorOrden).flat().concat(Object.values(cubiertasPorOrden).flat());
   const ids = [...new Set(todas.filter(l => esClaveComp(l.componente_id)).map(l => String(l.componente_id)))];
   for (let i = 0; i < ids.length; i += 100) {
     const { data } = await supabaseClient.from("componentes_retirados")
@@ -127,9 +130,10 @@ async function cargarInfoReposicion() {
 // (solo si la pieza aún no tiene un estado manual, para no pisar nada)
 async function sincronizarReposicion(orden) {
   if (!orden || orden.estado !== "Presupuesto aprobado") return;
-  const ls = lineasPorOrden[orden.id] || [];
+  const ls = (lineasPorOrden[orden.id] || []);
+  const lsPiezas = ls.concat(cubiertasPorOrden[orden.id] || []);   // las cubiertas por un equipo completo también cambian de estado
   const poner = (valor, filtro) => {
-    const ids = ls.filter(l => filtro(l) && esClaveComp(l.componente_id) && !(compInfo[String(l.componente_id)] || {}).repo_estado)
+    const ids = lsPiezas.filter(l => filtro(l) && esClaveComp(l.componente_id) && !(compInfo[String(l.componente_id)] || {}).repo_estado)
       .map(l => String(l.componente_id));
     return ids.length ? supabaseClient.from("componentes_retirados").update({ repo_estado: valor }).in("id", ids).then(r => {
       if (!r.error) ids.forEach(id => { compInfo[id] = Object.assign(compInfo[id] || {}, { repo_estado: valor }); });
@@ -183,8 +187,11 @@ async function cargar() {
   ordenes = ords || [];
   const { data: lins, error: e2 } = await traerTodo(() => supabaseClient.from("presupuesto_lineas").select("*").order("id"));
   if (e2) { tbody.innerHTML = `<tr><td colspan="10">Error: ${esc(e2.message)}</td></tr>`; return; }
-  lineasPorOrden = {};
-  (lins || []).forEach(l => (lineasPorOrden[l.orden_id] = lineasPorOrden[l.orden_id] || []).push(l));
+  lineasPorOrden = {}; cubiertasPorOrden = {};
+  (lins || []).forEach(l => {
+    const dest = l.cubierta_por_equipo ? cubiertasPorOrden : lineasPorOrden;
+    (dest[l.orden_id] = dest[l.orden_id] || []).push(l);
+  });
   await cargarInfoReposicion();
   renderLista();
 }
@@ -326,6 +333,7 @@ function pintarDetalle() {
     const { error } = await supabaseClient.from("presupuesto_lineas").update({ aprobada: v }).eq("id", id);
     if (error) { alert("No se pudo guardar: " + error.message); return; }
     const l = (lineasPorOrden[ordenActual] || []).find(x => x.id === id); if (l) l.aprobada = v;
+    if (l && l.alcance === "Equipo completo") await copiarAprobacionACubiertas([l], v);
     await cargarInfoReposicion();
     await sincronizarReposicion(ordenes.find(x => x.id === ordenActual));
     pintarDetalle(); renderLista();
@@ -333,16 +341,31 @@ function pintarDetalle() {
   document.querySelectorAll(".sel-alcance").forEach(sel => sel.addEventListener("change", async () => {
     const id = sel.closest("tr").dataset.id;
     const l = (lineasPorOrden[ordenActual] || []).find(x => x.id === id);
-    // Al pasar a «Equipo completo», esa línea ya cubre todo el equipo: se quitan las demás líneas del mismo MC en esta orden
+    // Al pasar a «Equipo completo», esa línea ya cubre todo el equipo: las demás líneas del mismo MC dejan de salir en la tabla,
+    // pero se quedan guardadas (marcadas como «cubiertas») para que sus piezas sigan figurando como incluidas en este presupuesto.
     if (sel.value === "Equipo completo" && l) {
       const hermanas = (lineasPorOrden[ordenActual] || []).filter(x => x.m_control === l.m_control && x.id !== id);
       if (hermanas.length) {
         const tipos = hermanas.map(x => x.tipo_componente || "pieza").join(", ");
-        if (!confirm(`El equipo ${l.m_control} se cambia completo, así que ya no hacen falta las otras ${hermanas.length} línea(s) de este equipo en la orden (${tipos}).\n\n¿Quitarlas de la orden?`)) { sel.value = l.alcance === "Equipo completo" ? "Equipo completo" : "Pieza"; return; }
-        const { error: errDel } = await supabaseClient.from("presupuesto_lineas").delete().in("id", hermanas.map(x => x.id));
-        if (errDel) { alert("No se pudieron quitar las otras líneas: " + errDel.message); sel.value = "Pieza"; return; }
-        const quitadas = new Set(hermanas.map(x => x.id));
-        lineasPorOrden[ordenActual] = (lineasPorOrden[ordenActual] || []).filter(x => !quitadas.has(x.id));
+        if (!confirm(`El equipo ${l.m_control} se cambia completo, así que las otras ${hermanas.length} línea(s) de este equipo (${tipos}) ya no saldrán por separado en la orden.\n\nSus piezas seguirán marcadas como incluidas en este presupuesto.\n\n¿Continuar?`)) { sel.value = l.alcance === "Equipo completo" ? "Equipo completo" : "Pieza"; return; }
+        const { error: errCub } = await supabaseClient.from("presupuesto_lineas").update({ cubierta_por_equipo: true, aprobada: l.aprobada }).in("id", hermanas.map(x => x.id));
+        if (errCub) { alert("No se pudo guardar: " + errCub.message + "\n(¿Corriste el SQL 119?)"); sel.value = "Pieza"; return; }
+        const ids = new Set(hermanas.map(x => x.id));
+        hermanas.forEach(x => { x.cubierta_por_equipo = true; x.aprobada = l.aprobada; });
+        lineasPorOrden[ordenActual] = (lineasPorOrden[ordenActual] || []).filter(x => !ids.has(x.id));
+        cubiertasPorOrden[ordenActual] = (cubiertasPorOrden[ordenActual] || []).concat(hermanas);
+      }
+    }
+    // Si vuelve a «Solo la pieza», las piezas cubiertas de ese equipo recuperan su línea
+    if (sel.value === "Pieza" && l && l.alcance === "Equipo completo") {
+      const liberar = (cubiertasPorOrden[ordenActual] || []).filter(x => x.m_control === l.m_control);
+      if (liberar.length) {
+        const { error: errLib } = await supabaseClient.from("presupuesto_lineas").update({ cubierta_por_equipo: false }).in("id", liberar.map(x => x.id));
+        if (errLib) { alert("No se pudo guardar: " + errLib.message); sel.value = "Equipo completo"; return; }
+        const ids = new Set(liberar.map(x => x.id));
+        liberar.forEach(x => { x.cubierta_por_equipo = false; });
+        cubiertasPorOrden[ordenActual] = (cubiertasPorOrden[ordenActual] || []).filter(x => !ids.has(x.id));
+        lineasPorOrden[ordenActual] = (lineasPorOrden[ordenActual] || []).concat(liberar);
       }
     }
     const { error } = await supabaseClient.from("presupuesto_lineas").update({ alcance: sel.value }).eq("id", id);
@@ -354,11 +377,25 @@ function pintarDetalle() {
   }));
   document.querySelectorAll(".btn-quitar-lin").forEach(b => b.addEventListener("click", async () => {
     const id = b.closest("tr").dataset.id;
-    const { error } = await supabaseClient.from("presupuesto_lineas").delete().eq("id", id);
+    const lin = (lineasPorOrden[ordenActual] || []).find(x => x.id === id);
+    const cub = lin && lin.alcance === "Equipo completo" ? (cubiertasPorOrden[ordenActual] || []).filter(x => x.m_control === lin.m_control) : [];
+    const { error } = await supabaseClient.from("presupuesto_lineas").delete().in("id", [id, ...cub.map(x => x.id)]);
     if (error) { alert("No se pudo quitar: " + error.message); return; }
     lineasPorOrden[ordenActual] = (lineasPorOrden[ordenActual] || []).filter(x => x.id !== id);
+    if (cub.length) { const ids = new Set(cub.map(x => x.id)); cubiertasPorOrden[ordenActual] = (cubiertasPorOrden[ordenActual] || []).filter(x => !ids.has(x.id)); }
     pintarDetalle(); renderLista(); cargarDisponibles();
   }));
+}
+
+// Las piezas cubiertas por una línea de equipo completo siguen la respuesta del cliente de esa línea
+async function copiarAprobacionACubiertas(lineas, v) {
+  for (const l of lineas) {
+    const mias = (cubiertasPorOrden[l.orden_id] || []).filter(x => x.m_control === l.m_control);
+    if (!mias.length) continue;
+    const { error } = await supabaseClient.from("presupuesto_lineas").update({ aprobada: v }).in("id", mias.map(x => x.id));
+    if (error) { console.error(error); continue; }
+    mias.forEach(x => { x.aprobada = v; });
+  }
 }
 
 function celdaOrigen(l) {
@@ -408,12 +445,13 @@ document.getElementById("det-estado").addEventListener("change", async e => {
       const { error } = await supabaseClient.from("presupuesto_lineas").update({ aprobada: true }).in("id", pend.map(l => l.id));
       if (error) { alert("No se pudieron marcar: " + error.message); e.target.value = o.estado; return; }
       pend.forEach(l => { l.aprobada = true; });
+      await copiarAprobacionACubiertas(pend.filter(l => l.alcance === "Equipo completo"), true);
     }
   }
   if (nuevo === "Equipos repuestos") {
     const aprob = ls.filter(l => l.aprobada === true);
     if (!aprob.length) { alert("No hay piezas aprobadas en esta orden."); e.target.value = o.estado; return; }
-    const conComp = aprob.filter(l => esClaveComp(l.componente_id) && !estaRepuesta(l));
+    const conComp = aprob.concat((cubiertasPorOrden[o.id] || []).filter(l => l.aprobada === true)).filter(l => esClaveComp(l.componente_id) && !estaRepuesta(l));
     if (!confirm(`Se marcará la orden como repuesta (${aprob.length} pieza(s) aprobadas).\n` +
       (conComp.length ? `Además, ${conComp.length} pieza(s) pasarán a "Repuesto desde stock" en la Orden de reposición. ¿Continuar?` : "¿Continuar?"))) { e.target.value = o.estado; return; }
     cambios.fecha_repuesto = hoy();
