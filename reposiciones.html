@@ -32,6 +32,8 @@
 
   <div id="resumen-reposicion" class="resumen-cliente"></div>
 
+  <div style="margin:10px 0;"><button type="button" id="btn-informe-rep" class="btn-primario">📥 Descargar informe</button></div>
+
   <div class="materiales-controles">
     <input type="text" id="filtro-mc" placeholder="Filtrar por MC...">
     <select id="filtro-tipo">
@@ -56,6 +58,8 @@
 <script src="config.js"></script>
 <script>const ROL_ESPERADO = ["manager", "operario"];</script>
 <script src="sesion.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="reposiciones.js"></script>
+<script src="reposicion-informe.js"></script>
 </body>
 </html>
