@@ -646,10 +646,53 @@ document.getElementById("man-anadir").addEventListener("click", async () => {
       const completoAqui = (lineasPorOrden[o.id] || []).some(l => l.m_control === mc && l.alcance === "Equipo completo");
       out.push({ ot, mc, motivo, piezas, entregadas, enPre, libres, enEstaOrden, completoAqui, bloqueado: completoAqui || (enPre.length > 0 && !enEstaOrden) });
     });
+    // ---- Histórica (REP-001): equipos de cajas viejas y de la OT-005 ----
+    try {
+      const { data: ords } = await supabaseClient.from("ordenes_reposicion").select("id, id_ot");
+      const hist = (ords || []).find(x => !x.id_ot);
+      if (hist) {
+        const { data: eh } = await supabaseClient.from("equipos_reposicion").select("id, mc, cliente, caja, tipo_registro, motivo, estado").eq("orden_id", hist.id);
+        const idsRep = (eh || []).map(e => e.id);
+        let rc = [];
+        for (let i = 0; i < idsRep.length; i += 150) {
+          const { data: t } = await supabaseClient.from("reposicion_componentes").select("reposicion_id, serial_nuevo").in("reposicion_id", idsRep.slice(i, i + 150));
+          rc = rc.concat(t || []);
+        }
+        const entregadasRep = id => rc.filter(r => r.reposicion_id === id && r.serial_nuevo).length;
+        const cl = clientes.map(x => x.toLowerCase());
+        const delCliente = e => !e.cliente || cl.some(x => (e.cliente || "").toLowerCase().includes(x) || x.includes((e.cliente || "").toLowerCase()));
+        (eh || []).filter(e => /^MC\d+$/i.test(e.mc || "") && delCliente(e)).forEach(e => {
+          const entreg = entregadasRep(e.id) + (e.estado === "Repuesto" && !entregadasRep(e.id) ? 1 : 0);
+          const ya = out.find(g => g.mc === e.mc);
+          if (ya) { ya.entregadas = Math.max(ya.entregadas, entreg); ya.enRep = true; return; }
+          if (e.tipo_registro !== "NO REPONER") return;
+          const usadas = [...(lineasPorOrden[o.id] || []), ...(cubiertasPorOrden[o.id] || [])].filter(l => l.m_control === e.mc);
+          const enPre = []; ordenes.forEach(or => [...(lineasPorOrden[or.id] || []), ...(cubiertasPorOrden[or.id] || [])].forEach(l => { if (l.m_control === e.mc) enPre.push(codigo(or.numero)); }));
+          const completoAqui = usadas.some(l => l.alcance === "Equipo completo");
+          out.push({ ot: "REP-001", mc: e.mc, motivo: "histórica · " + (e.motivo || "no se repone"), piezas: [], historico: true, caja: e.caja, entregadas: entreg,
+            enPre: [...new Set(enPre)], libres: [], enEstaOrden: usadas.length > 0, completoAqui, bloqueado: completoAqui || (enPre.length > 0 && !usadas.length) });
+        });
+      }
+    } catch (e) { console.warn("Histórica no disponible:", e); }
     return out.sort((a, b) => a.mc.localeCompare(b.mc));
   }
 
+  async function anadirHistorica(o, g) {
+    const lineas = (lineasPorOrden[o.id] || []).filter(l => l.m_control === g.mc);
+    if (lineas.length) {
+      const { error } = await supabaseClient.from("presupuesto_lineas").update({ alcance: "Equipo completo" }).eq("id", lineas[0].id);
+      if (error) throw error;
+      const otras = lineas.slice(1);
+      if (otras.length) { const { error: e2 } = await supabaseClient.from("presupuesto_lineas").update({ cubierta_por_equipo: true, aprobada: lineas[0].aprobada }).in("id", otras.map(l => l.id)); if (e2) throw e2; }
+      return;
+    }
+    const { error } = await supabaseClient.from("presupuesto_lineas").insert({ orden_id: o.id, m_control: g.mc, tipo_componente: "Módulo de Control", serial: g.mc,
+      id_ot: null, componente_id: null, aprobada: null, alcance: "Equipo completo", notas: "Histórica REP-001" + (g.caja ? " · caja " + g.caja : "") + " · " + g.motivo.replace(/^histórica · /, "") });
+    if (error) throw error;
+  }
+
   async function anadir(o, g) {
+    if (g.historico) return anadirHistorica(o, g);
     const lineas = (lineasPorOrden[o.id] || []).filter(l => l.m_control === g.mc && (!l.id_ot || l.id_ot === g.ot));
     const repr = g.piezas.find(c => c.vandalismo) || g.piezas.find(c => canon(c.tipo_componente) === "Módulo de Control") || g.piezas[0];
     let padre = lineas[0];
@@ -691,7 +734,7 @@ document.getElementById("man-anadir").addEventListener("click", async () => {
       <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid #e3e9e4;gap:10px;"><h3 style="margin:0">📋 Equipos a presupuestar por regla — ${esc(o.cliente || "")}</h3>
         <button type="button" id="rg-cerrar" class="btn-secundario">✕ Cerrar</button></div>
       <div style="padding:10px 20px;overflow:auto;flex:1;">
-        <p class="ot-meta" style="margin-top:0">Equipos de las OT manuales de este cliente con vandalismo en algún componente o que llegaron incompletos. Cada uno se añade como <b>equipo completo</b>; sus otras piezas quedan ligadas al presupuesto. Los que ya tienen piezas entregadas salen sin marcar: revísalos antes.</p>
+        <p class="ot-meta" style="margin-top:0">Equipos de las OT manuales de este cliente (y de la histórica REP-001) con vandalismo en algún componente o que llegaron incompletos. Cada uno se añade como <b>equipo completo</b>; sus otras piezas quedan ligadas al presupuesto. Los que ya tienen piezas entregadas salen sin marcar: revísalos antes.</p>
         <div class="materiales-controles" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <input type="text" id="rg-texto" placeholder="Filtrar por MC u OT…">
           <select id="rg-motivo"><option value="">Todos los motivos</option><option value="vandalismo">Vandalismo</option><option value="incompleto">Equipo incompleto</option></select>
@@ -718,8 +761,8 @@ document.getElementById("man-anadir").addEventListener("click", async () => {
         const k = g.ot + "|" + g.mc;
         const estado = g.completoAqui ? "✅ Ya como equipo completo aquí" : g.enPre.length ? (g.enEstaOrden ? "En esta orden (parcial)" : "Ya en " + g.enPre.join(", ")) : "—";
         return `<tr ${g.bloqueado ? 'style="opacity:.55"' : ""}><td><input type="checkbox" class="rg-chk" data-k="${esc(k)}" ${marcados.has(k) ? "checked" : ""} ${g.bloqueado ? "disabled" : ""}></td>
-          <td><strong>${esc(g.mc)}</strong></td><td>${esc(g.ot)}</td><td>${esc(g.motivo)}</td><td>${esc(g.piezas.map(c => sig(c.tipo_componente)).join(" · "))}</td>
-          <td>${g.entregadas ? "⚠️ " + g.entregadas : "0"}</td><td>${esc(estado)}</td></tr>`;
+          <td><strong>${esc(g.mc)}</strong></td><td>${esc(g.ot)}</td><td>${esc(g.motivo)}</td><td>${esc(g.historico ? "equipo (histórica)" : g.piezas.map(c => sig(c.tipo_componente)).join(" · "))}</td>
+          <td>${g.entregadas ? "⚠️ " + g.entregadas : "0"}${g.enRep ? " (REP-001)" : ""}</td><td>${esc(estado)}</td></tr>`;
       }).join("") || '<tr><td colspan="7">Ningún equipo coincide.</td></tr>';
       q("#rg-contador").textContent = `${marcados.size} marcados · ${v.length} visibles de ${lista.length}`;
     };
