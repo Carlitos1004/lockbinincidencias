@@ -12,6 +12,7 @@ let modoContenedor = false;   // false = cambio de batería · true = solo asoci
 // modo: "bateria" | "contenedor" | null (todo cerrado)
 function abrirOpcion(modo) {
   modoContenedor = modo === "contenedor";
+  firmaConfirmada = null;
   ["bateria", "contenedor"].forEach(m => {
     const abierta = m === modo;
     document.getElementById("opcion-" + m).classList.toggle("abierta", abierta);
@@ -58,6 +59,7 @@ const limpiarSerial = v => String(v || "").replace(/\s+/g, "").toUpperCase();
 
 function mostrarMensaje(el, texto, esError) {
   el.textContent = texto;
+  el.style.whiteSpace = "pre-line";
   el.className = esError ? "resultado-msg resultado-error" : "resultado-msg resultado-ok";
   el.hidden = false;
 }
@@ -174,6 +176,24 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
   }
 
   const btn = document.getElementById("cambio-btn");
+
+  // Comprobación de los seriales de batería: avisa, pero deja enviar si el cliente confirma.
+  if (!modoContenedor && (serialAnterior || serialNuevo)) {
+    const firma = [mc, serialAnterior, serialNuevo].join("|");
+    if (firmaConfirmada !== firma) {
+      btn.disabled = true;
+      btn.textContent = t("cam.verificando");
+      const avisos = await avisosSeriales(mc, serialAnterior, serialNuevo);
+      btn.disabled = false;
+      if (avisos.length) {
+        firmaConfirmada = firma;   // el siguiente clic con los mismos datos envía
+        btn.textContent = t("cam.enviar.igual");
+        mostrarMensaje(msg, avisos.join("\n") + "\n\n" + t("cam.ver.confirmar"), true);
+        return;
+      }
+    }
+  }
+
   btn.disabled = true;
   btn.textContent = t("cam.enviando");
 
@@ -195,6 +215,7 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
     return;
   }
 
+  firmaConfirmada = null;
   mostrarMensaje(msg, t(modoContenedor ? "cam.ok.con" : "cam.ok.bat"), false);
   document.getElementById("cambio-mc").value = "";
   document.getElementById("cambio-contenedor").value = "";
@@ -203,6 +224,29 @@ document.getElementById("cambio-btn").addEventListener("click", async () => {
   document.getElementById("cambio-descripcion").value = "";
   cargarCambiosPropios();
 });
+
+// ---------- Comprobación de seriales (Equipos del cliente y material que le enviamos) ----------
+let firmaConfirmada = null;   // datos para los que el cliente ya vio los avisos y decidió enviar igual
+
+async function avisosSeriales(mc, anterior, nuevo) {
+  const { data, error } = await supabaseClient.rpc("verificar_seriales_cliente", { p_mc: mc, p_anterior: anterior || null, p_nuevo: nuevo || null });
+  if (error) { console.warn("Verificación de seriales:", error.message); return []; }   // si falla, no se frena al cliente
+  const avisos = [];
+  const a = data && data.anterior, n = data && data.nuevo;
+  if (a && a.estado === "otro_mc") avisos.push(t("cam.ver.ant.otro", { s: anterior, mc: a.mc, mcSel: mc }));
+  if (a && a.estado === "no_encontrado") avisos.push(t("cam.ver.ant.no", { s: anterior }));
+  if (n && n.estado === "no_enviada") avisos.push(t("cam.ver.nue.no", { s: nuevo }));
+  if (n && n.estado === "instalada_otro") avisos.push(t("cam.ver.nue.otro", { s: nuevo, mc: n.mc }));
+  return avisos;
+}
+
+// Si cambia cualquier dato después de ver los avisos, se vuelve a comprobar
+["cambio-mc", "cambio-serial-anterior", "cambio-serial-nuevo"].forEach(id => document.getElementById(id).addEventListener("input", () => {
+  if (firmaConfirmada === null) return;
+  firmaConfirmada = null;
+  document.getElementById("cambio-btn").textContent = t(modoContenedor ? "cam.enviar.con" : "cam.enviar.bat");
+  document.getElementById("cambio-msg").hidden = true;
+}));
 
 // ---------- Escaneo de QR con la cámara del móvil / tablet ----------
 let scannerCliente = null;

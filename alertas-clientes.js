@@ -10,6 +10,8 @@ const MOSTRAR_FALLAS = false;
 let fallasData = [];
 let cambiosData = [];
 let contenedoresData = [];   // cambios_cliente con tipo «Contenedor» (solo asocian un contenedor a un MC)
+let clienteSel = "";         // "" = todos los clientes; si no, solo se ve y se actúa sobre ese cliente
+const coincideCliente = x => !clienteSel || (x.cliente || "") === clienteSel;
 
 cargarTodo();
 
@@ -19,14 +21,45 @@ async function cargarTodo() {
 }
 
 function renderResumen() {
-  const fallasNuevas = fallasData.filter(f => f.estado === "Nueva").length;
-  const cambiosNuevos = cambiosData.filter(c => c.estado === "Nueva").length;
-  const contNuevos = contenedoresData.filter(c => c.estado === "Nueva").length;
+  renderBotonesClientes();
+  const fallasNuevas = fallasData.filter(f => f.estado === "Nueva" && coincideCliente(f)).length;
+  const cambiosNuevos = cambiosData.filter(c => c.estado === "Nueva" && coincideCliente(c)).length;
+  const contNuevos = contenedoresData.filter(c => c.estado === "Nueva" && coincideCliente(c)).length;
   document.getElementById("resumen-alertas").innerHTML = `
     ${MOSTRAR_FALLAS ? `<div class="tarjeta-resumen ${fallasNuevas > 0 ? 'tarjeta-alerta' : ''}"><strong>${fallasNuevas}</strong><span>Reportes de fallas nuevos</span></div>` : ""}
     <div class="tarjeta-resumen ${cambiosNuevos > 0 ? 'tarjeta-alerta' : ''}"><strong>${cambiosNuevos}</strong><span>Cambios reportados nuevos</span></div>
     <div class="tarjeta-resumen ${contNuevos > 0 ? 'tarjeta-alerta' : ''}"><strong>${contNuevos}</strong><span>Contenedores asociados nuevos</span></div>
   `;
+}
+
+// ================= BOTONES POR CLIENTE =================
+// Un botón por cliente con lo que tiene pendiente (Nuevas). Al elegir uno, todas las pestañas,
+// «Marcar todos como vistos» y «Aplicar todos» trabajan solo con ese cliente.
+function renderBotonesClientes() {
+  const todos = [...(MOSTRAR_FALLAS ? fallasData : []), ...cambiosData, ...contenedoresData];
+  const porCliente = {};
+  todos.forEach(x => {
+    if (!x.cliente) return;   // sin cliente: solo se ve en «Todos»
+    const c = x.cliente;
+    porCliente[c] = porCliente[c] || { total: 0, nuevas: 0 };
+    porCliente[c].total++;
+    if (x.estado === "Nueva") porCliente[c].nuevas++;
+  });
+  const nombres = Object.keys(porCliente).sort((a, b) => porCliente[b].nuevas - porCliente[a].nuevas || a.localeCompare(b, "es"));
+  if (clienteSel && !porCliente[clienteSel]) clienteSel = "";
+  const totalNuevas = todos.filter(x => x.estado === "Nueva").length;
+  const esc = v => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const boton = (valor, texto, nuevas) => `<button type="button" class="btn-cliente-filtro${clienteSel === valor ? " activo" : ""}" data-cliente="${esc(valor)}">${esc(texto)}${nuevas ? ` <span class="btn-cliente-nuevas">${nuevas}</span>` : ""}</button>`;
+  const caja = document.getElementById("clientes-botones");
+  caja.innerHTML = boton("", "Todos", totalNuevas) + nombres.map(n => boton(n, n, porCliente[n].nuevas)).join("");
+  caja.querySelectorAll(".btn-cliente-filtro").forEach(b => b.addEventListener("click", () => {
+    clienteSel = b.dataset.cliente;
+    seleccion.clear();
+    renderResumen();
+    if (MOSTRAR_FALLAS) renderFallas();
+    renderCambios();
+    renderContenedores();
+  }));
 }
 
 // ================= TABS =================
@@ -61,11 +94,10 @@ async function cargarFallas() {
 }
 
 function renderFallas() {
-  const fCliente = document.getElementById("filtro-fallas-cliente").value.trim().toLowerCase();
   const fEstado = document.getElementById("filtro-fallas-estado").value;
 
   const filtradas = fallasData.filter(f =>
-    (!fCliente || (f.cliente || "").toLowerCase().includes(fCliente)) &&
+    coincideCliente(f) &&
     (!fEstado || f.estado === fEstado)
   );
 
@@ -118,7 +150,7 @@ async function actualizarEstadoFalla(id, nuevoEstado) {
   renderResumen();
 }
 
-["filtro-fallas-cliente", "filtro-fallas-estado"].forEach(id => {
+["filtro-fallas-estado"].forEach(id => {
   document.getElementById(id).addEventListener("input", renderFallas);
 });
 
@@ -142,11 +174,10 @@ async function cargarCambios() {
 }
 
 function renderCambios() {
-  const fCliente = document.getElementById("filtro-cambios-cliente").value.trim().toLowerCase();
   const fEstado = document.getElementById("filtro-cambios-estado").value;
 
   const filtrados = cambiosData.filter(c =>
-    (!fCliente || (c.cliente || "").toLowerCase().includes(fCliente)) &&
+    coincideCliente(c) &&
     (!fEstado || c.estado === fEstado)
   );
 
@@ -164,7 +195,7 @@ function renderCambios() {
       <td>${c.cliente || "—"}</td>
       <td>${c.m_control}${c.id_contenedor ? `<br><small>Cont.: ${c.id_contenedor}</small>` : ""}</td>
       <td>${c.tipo_componente || "—"}</td>
-      <td>${c.serial_anterior || "—"} → ${c.serial_nuevo || "—"}${serialSospechoso(c) ? `<br><small style="color:#b3261e;">⚠️ Serial no válido (debe ser BA + 7 números): revísalo antes de aplicar</small>` : ""}</td>
+      <td>${c.serial_anterior || "—"} → ${c.serial_nuevo || "—"}${serialSospechoso(c) ? `<br><small style="color:#b3261e;">⚠️ Serial no válido (debe ser BA + 7 números): revísalo antes de aplicar</small>` : ""}${c.verificacion ? `<br><small style="color:#b3261e;">⚠️ Sin verificar: ${c.verificacion}</small>` : ""}</td>
       <td>${c.descripcion || "—"}</td>
       <td>${c.estado}</td>
       <td><div class="acciones-fila">
@@ -196,9 +227,8 @@ function renderCambios() {
 }
 
 function renderContenedores() {
-  const fCliente = document.getElementById("filtro-cont-cliente").value.trim().toLowerCase();
   const fEstado = document.getElementById("filtro-cont-estado").value;
-  const lista = contenedoresData.filter(c => (!fCliente || (c.cliente || "").toLowerCase().includes(fCliente)) && (!fEstado || c.estado === fEstado));
+  const lista = contenedoresData.filter(c => coincideCliente(c) && (!fEstado || c.estado === fEstado));
   const tbody = document.getElementById("cont-mgr-tbody");
   if (!lista.length) { tbody.innerHTML = `<tr><td colspan="6">Ningún contenedor asociado coincide.</td></tr>`; return; }
   tbody.innerHTML = lista.map(c => `
@@ -215,8 +245,8 @@ function renderContenedores() {
     </tr>`).join("");
   tbody.querySelectorAll(".btn-marcar-vista-cont").forEach(b => b.addEventListener("click", () => actualizarEstadoCambio(b.dataset.id, "Vista")));
 }
-["filtro-cont-cliente", "filtro-cont-estado"].forEach(id => document.getElementById(id).addEventListener("input", renderContenedores));
-document.getElementById("btn-todos-vistos-cont").addEventListener("click", () => marcarTodosVistos("cambios_cliente", contenedoresData, "filtro-cont-cliente", cargarCambios));
+document.getElementById("filtro-cont-estado").addEventListener("input", renderContenedores);
+document.getElementById("btn-todos-vistos-cont").addEventListener("click", () => marcarTodosVistos("cambios_cliente", contenedoresData, cargarCambios));
 
 async function actualizarEstadoCambio(id, nuevoEstado) {
   const { data: { user } } = await supabaseClient.auth.getUser();
@@ -230,11 +260,10 @@ async function actualizarEstadoCambio(id, nuevoEstado) {
 }
 
 // Marca como vistos todos los «Nueva» que se están viendo (respeta el filtro de cliente)
-async function marcarTodosVistos(tabla, lista, filtroClienteId, recargar) {
-  const fCliente = document.getElementById(filtroClienteId).value.trim().toLowerCase();
-  const ids = lista.filter(x => x.estado === "Nueva" && (!fCliente || (x.cliente || "").toLowerCase().includes(fCliente))).map(x => x.id);
+async function marcarTodosVistos(tabla, lista, recargar) {
+  const ids = lista.filter(x => x.estado === "Nueva" && coincideCliente(x)).map(x => x.id);
   if (!ids.length) { alert("No hay ninguno nuevo por marcar."); return; }
-  if (!confirm(`¿Marcar como vistos ${ids.length} reporte(s) nuevos${fCliente ? " (solo los del cliente filtrado)" : ""}?`)) return;
+  if (!confirm(`¿Marcar como vistos ${ids.length} reporte(s) nuevos${clienteSel ? ` (solo los de ${clienteSel})` : " (de TODOS los clientes)"}?`)) return;
   const { data: { user } } = await supabaseClient.auth.getUser();
   for (let i = 0; i < ids.length; i += 100) {
     const { error } = await supabaseClient.from(tabla).update({ estado: "Vista", atendido_por: user.email, atendido_en: new Date().toISOString() }).in("id", ids.slice(i, i + 100));
@@ -243,12 +272,10 @@ async function marcarTodosVistos(tabla, lista, filtroClienteId, recargar) {
   await recargar();
   renderResumen();
 }
-document.getElementById("btn-todos-vistos-cambios").addEventListener("click", () => marcarTodosVistos("cambios_cliente", cambiosData, "filtro-cambios-cliente", cargarCambios));
-document.getElementById("btn-todas-vistas-fallas").addEventListener("click", () => marcarTodosVistos("alertas_cliente", fallasData, "filtro-fallas-cliente", cargarFallas));
+document.getElementById("btn-todos-vistos-cambios").addEventListener("click", () => marcarTodosVistos("cambios_cliente", cambiosData, cargarCambios));
+document.getElementById("btn-todas-vistas-fallas").addEventListener("click", () => marcarTodosVistos("alertas_cliente", fallasData, cargarFallas));
 
-["filtro-cambios-cliente", "filtro-cambios-estado"].forEach(id => {
-  document.getElementById(id).addEventListener("input", renderCambios);
-});
+document.getElementById("filtro-cambios-estado").addEventListener("input", renderCambios);
 
 
 // ================= APLICAR EN LA PLATAFORMA un cambio reportado por el cliente =================
@@ -313,11 +340,11 @@ async function aplicarCambioEnPlataforma(btn) {
 // ---------- Aplicar varios o todos ----------
 const seleccion = new Set();   // ids de cambios marcados
 // Entran en la aplicación masiva solo los que se pueden aplicar y tienen un serial válido (BA + 7 números)
-const aplicableEnMasa = c => puedeAplicarEnPlataforma(c) && !serialSospechoso(c);
+// Los que no pasaron la verificación de seriales tampoco entran: se revisan y aplican uno a uno.
+const aplicableEnMasa = c => puedeAplicarEnPlataforma(c) && !serialSospechoso(c) && !c.verificacion;
 const visiblesCambios = () => {
-  const fCliente = document.getElementById("filtro-cambios-cliente").value.trim().toLowerCase();
   const fEstado = document.getElementById("filtro-cambios-estado").value;
-  return cambiosData.filter(c => (!fCliente || (c.cliente || "").toLowerCase().includes(fCliente)) && (!fEstado || c.estado === fEstado));
+  return cambiosData.filter(c => coincideCliente(c) && (!fEstado || c.estado === fEstado));
 };
 function actualizarBotonesMasivo(filtrados) {
   const aplicables = (filtrados || visiblesCambios()).filter(aplicableEnMasa);
@@ -360,6 +387,10 @@ document.getElementById("btn-aplicar-seleccion").addEventListener("click", () =>
 document.getElementById("btn-aplicar-todos").addEventListener("click", () => {
   const lista = visiblesCambios().filter(aplicableEnMasa);
   const sospechosos = visiblesCambios().filter(c => puedeAplicarEnPlataforma(c) && serialSospechoso(c)).length;
-  if (sospechosos) alert(`${sospechosos} cambio(s) con serial no válido (no es BA + 7 números) se dejan fuera: revísalos a mano.`);
+  const sinVerificar = visiblesCambios().filter(c => puedeAplicarEnPlataforma(c) && !serialSospechoso(c) && c.verificacion).length;
+  if (sospechosos || sinVerificar) alert([
+    sospechosos ? `${sospechosos} cambio(s) con serial no válido (no es BA + 7 números)` : "",
+    sinVerificar ? `${sinVerificar} cambio(s) marcados «Sin verificar»` : ""
+  ].filter(Boolean).join(" y ") + " se dejan fuera: revísalos y aplícalos uno a uno.");
   aplicarVarios(lista);
 });
