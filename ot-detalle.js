@@ -71,6 +71,8 @@ document.addEventListener("perfil-listo", (e) => {
   const esCliente = e.detail.rol === "cliente";
   guardarInstruccionesBtn.hidden = !esManager;
   instruccionesTextarea.readOnly = !esManager;
+  document.getElementById("guardar-nota-revision-btn").hidden = !esManager;
+  document.getElementById("nota-revision-textarea").readOnly = !esManager;
   descargarBtn.hidden = !esManager;
   document.getElementById("descargar-plantilla-btn").hidden = !esManager;
   document.getElementById("guardar-todo-btn").hidden = !esManager;
@@ -201,6 +203,10 @@ async function buscarOT() {
   document.getElementById("ot-meta").textContent =
     `${ot.cliente ? "Cliente: " + ot.cliente + " — " : ""}Creada: ${new Date(ot.fecha).toLocaleString("es-ES")} — por ${nombreUsuario(ot.creado_por)} — ${ticketsCargados.length} ticket(s)`;
   instruccionesTextarea.value = ot.instrucciones || "";
+  // Nota de Revisión de taller (la misma que se escribe allí). Al manager siempre se le muestra; a los demás, solo si hay algo escrito.
+  const notaRev = document.getElementById("nota-revision-textarea");
+  notaRev.value = ot.nota_revision || "";
+  document.getElementById("nota-revision-box").hidden = !(window.perfilActual?.rol === "manager" || ot.nota_revision);
 
   const cajaCompletada = document.getElementById("completada-libre-box");
   const esManagerActual = window.perfilActual?.rol === "manager";
@@ -429,6 +435,19 @@ guardarInstruccionesBtn.addEventListener("click", async () => {
   guardarInstruccionesBtn.disabled = false;
   instruccionesMsg.textContent = error ? "❌ Error al guardar" : "✅ Guardado";
   setTimeout(() => { instruccionesMsg.textContent = ""; }, 2000);
+});
+
+document.getElementById("guardar-nota-revision-btn").addEventListener("click", async () => {
+  if (!otActualCargada) return;
+  const btn = document.getElementById("guardar-nota-revision-btn");
+  const msg = document.getElementById("nota-revision-msg");
+  const valor = document.getElementById("nota-revision-textarea").value.trim();
+  btn.disabled = true;
+  const { error } = await supabaseClient.from("ordenes_trabajo").update({ nota_revision: valor || null }).eq("id_ot", otActualCargada.id_ot);
+  btn.disabled = false;
+  if (!error) otActualCargada.nota_revision = valor || null;
+  msg.textContent = error ? "❌ Error al guardar" : "✅ Guardado";
+  setTimeout(() => { msg.textContent = ""; }, 2000);
 });
 
 verRutaBtn.addEventListener("click", () => {

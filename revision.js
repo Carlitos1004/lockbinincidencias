@@ -123,8 +123,29 @@ if (new URLSearchParams(window.location.search).get("pendientes") === "1") {
   verTodosPendientes();
 }
 
+// ---------- Nota general de la revisión (una por OT, en ordenes_trabajo.nota_revision) ----------
+let otNotaRevision = null;   // OT cuya nota se está mostrando
+function mostrarNotaRevision(idOt, ot) {
+  const box = document.getElementById("nota-revision-box");
+  otNotaRevision = ot ? idOt : null;
+  box.hidden = !ot;   // OT sin ficha en Órdenes (ej. históricas): no hay dónde guardarla
+  if (!ot) return;
+  document.getElementById("nota-revision-ot").textContent = "· " + idOt;
+  document.getElementById("nota-revision-textarea").value = ot.nota_revision || "";
+  document.getElementById("nota-revision-msg").textContent = "";
+}
+document.getElementById("guardar-nota-revision-btn").addEventListener("click", async () => {
+  if (!otNotaRevision) return;
+  const msg = document.getElementById("nota-revision-msg");
+  const valor = document.getElementById("nota-revision-textarea").value.trim();
+  const { error } = await supabaseClient.from("ordenes_trabajo").update({ nota_revision: valor || null }).eq("id_ot", otNotaRevision);
+  msg.textContent = error ? "❌ Error al guardar: " + error.message : "✅ Guardado";
+  if (!error) setTimeout(() => { msg.textContent = ""; }, 2000);
+});
+
 async function verTodosPendientes() {
   otInput.value = "";
+  mostrarNotaRevision(null, null);
   buscarMsg.hidden = true;
   tabla.hidden = true;
   document.getElementById("guardar-todo-btn").hidden = true;
@@ -173,6 +194,7 @@ async function buscarComponentes() {
   document.getElementById("guardar-todo-btn").hidden = true;
   modoTodosPendientes = false;
   { const sb = document.getElementById("sims-box"); if (sb) sb.hidden = true; }
+  mostrarNotaRevision(null, null);
 
   if (!idOt) {
     mostrarMensaje("⚠️ Escribe un número de OT.", true);
@@ -196,9 +218,10 @@ async function buscarComponentes() {
 
   const { data: ot } = await supabaseClient
     .from("ordenes_trabajo")
-    .select("cliente, origen")
+    .select("*")
     .eq("id_ot", idOt)
     .maybeSingle();
+  mostrarNotaRevision(idOt, ot);
   mostrarClienteHistorico = ot?.origen === "libre" && ot?.cliente === "INTERNO";
 
   const normales = data.filter(c => c.estado !== "Faltante/Perdido");

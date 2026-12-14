@@ -74,6 +74,13 @@
 
   <p id="buscar-msg" class="resultado-msg" hidden></p>
 
+  <div class="instrucciones-box" id="nota-revision-box" hidden>
+    <label for="nota-revision-textarea"><strong>📝 Nota general de la revisión</strong> <small id="nota-revision-ot"></small></label>
+    <textarea id="nota-revision-textarea" rows="3" placeholder="Ej: Llegaron 12 equipos en 2 cajas, faltan 3 tapas; pendiente confirmar con el cliente..."></textarea>
+    <button id="guardar-nota-revision-btn" class="btn-secundario">Guardar nota</button>
+    <span id="nota-revision-msg"></span>
+  </div>
+
   <details id="sims-box" hidden style="margin-bottom:12px;border:1.5px solid #cfe0d2;border-radius:12px;padding:8px 14px;background:#f8fbf8;">
     <summary id="sims-resumen" style="cursor:pointer;font-weight:600;">📶 SIMs del cliente retiradas</summary>
     <div id="sims-cont"></div>
