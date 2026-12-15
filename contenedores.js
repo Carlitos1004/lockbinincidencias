@@ -222,9 +222,18 @@ async function abrirContenedor(id) {
   const clientesCont = clientesDe(g, id);
   const avisoMixto = distintosClientes(clientesCont)
     ? `<p class="msg-cont" style="color:#c0392b;font-weight:700;">⚠️ Las estancias de este contenedor figuran con clientes distintos (${esc(clientesCont.join(" / "))}). Revisa y quita la estancia que no corresponda.</p>` : "";
+  // Nota informativa: otros contenedores en los que han estado los MC de este
+  const previos = filasEst.filter(r => r.contenedor_id !== id && mcs.includes(r.m_control)).sort(ordenEstancias);
+  const avisoPrevios = previos.length ? `<div class="msg-cont" style="background:#eef5ff;border:1.5px solid #bcd3f0;border-radius:10px;padding:8px 12px;margin:8px 0;color:#1f4e8c;">
+      <strong>ℹ️ Estos MC también estuvieron en otros contenedores:</strong>
+      <ul style="margin:6px 0 0 18px;">${previos.map(r => {
+        const d = datosCont[r.contenedor_id] || {};
+        return `<li><strong>${esc(r.m_control)}</strong> estuvo en el contenedor ${d.numero ? "Nº " + esc(d.numero) + " · " : ""}${esc(r.contenedor_id)}
+          (${r.desde ? fmtFecha(r.desde) : "desde el inicio"} → ${r.hasta ? fmtFecha(r.hasta) : "sigue puesto"}) <button type="button" class="sec btn-ir-cont" data-id="${esc(r.contenedor_id)}">Ver ese contenedor</button></li>`;
+      }).join("")}</ul></div>` : "";
   cont.innerHTML = `<div class="caja-cont">
     <h3>Contenedor ${esc(info.numero ? "Nº " + info.numero + " · " : "")}${esc(id)}</h3>
-    ${avisoMixto}
+    ${avisoMixto}${avisoPrevios}
     <div class="fila-form">
       <label>Número: <input type="text" id="cont-numero" value="${esc(info.numero || "")}" placeholder="Ej: 115" style="width:110px;"></label>
       <label style="flex:1;min-width:240px;">Nota: <input type="text" id="cont-nota" value="${esc(info.nota || "")}" placeholder="Ubicación, referencia..." style="width:100%;"></label>
@@ -262,6 +271,7 @@ async function abrirContenedor(id) {
   document.getElementById("cont-guardar").onclick = () => guardarDatos(id);
   document.getElementById("cont-add-btn").onclick = () => anadirMc(id);
   cont.querySelectorAll(".btn-quitar").forEach(b => b.onclick = () => quitarEstancia(id, b.dataset.id, b.dataset.mc));
+  cont.querySelectorAll(".btn-ir-cont").forEach(b => b.onclick = () => abrirContenedor(b.dataset.id));
   cont.querySelectorAll(".btn-fechas").forEach(b => b.onclick = () => guardarFechas(id, b.dataset.id));
   cont.querySelectorAll(".btn-mover").forEach(b => b.onclick = () => abrirMover(id, b.dataset.id, b.dataset.mc));
 }
