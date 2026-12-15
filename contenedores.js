@@ -204,13 +204,15 @@ async function abrirContenedor(id) {
     const e = eqPor[r.m_control] || {};
     return `<tr>
       <td><strong>${esc(r.m_control)}</strong>${r.m_control === id ? " <small>(origen)</small>" : ""}${e.estado_montaje ? `<br><small>${esc(e.estado_montaje)}${e.fraccion ? " · " + esc(e.fraccion) : ""}</small>` : ""}</td>
-      <td>${r.desde ? fmtFecha(r.desde) : "desde el inicio"}</td>
-      <td>${r.hasta ? fmtFecha(r.hasta) : "<strong>sigue puesto</strong>"}</td>
+      <td>${r.id ? `<input type="date" class="inp-desde" data-id="${r.id}" value="${esc(String(r.desde || "").slice(0, 10))}" title="Vacío = desde el inicio">${r.desde ? "" : "<br><small>desde el inicio</small>"}` : "desde el inicio"}</td>
+      <td>${r.id ? `<input type="date" class="inp-hasta" data-id="${r.id}" value="${esc(String(r.hasta || "").slice(0, 10))}" title="Vacío = sigue puesto">${r.hasta ? "" : "<br><small><strong>sigue puesto</strong></small>"}` : "<strong>sigue puesto</strong>"}</td>
       <td>${esc(r.cliente || "—")}</td>
       <td>${esc(r.mc_anterior || "—")}</td>
       <td>${r.id_ot_entrada ? esc(r.id_ot_entrada) : "—"} → ${r.id_ot_salida ? esc(r.id_ot_salida) : "—"}</td>
       <td>${esc(r.origen || "—")}</td>
-      <td>${r.id ? `<button type="button" class="sec btn-quitar" data-id="${r.id}" data-mc="${esc(r.m_control)}">Quitar</button>` : ""}</td></tr>`;
+      <td style="white-space:nowrap;">${r.id ? `<button type="button" class="sec btn-fechas" data-id="${r.id}">Guardar fechas</button>
+        ${r.hasta ? "" : `<button type="button" class="sec btn-mover" data-id="${r.id}" data-mc="${esc(r.m_control)}">Mover a otro contenedor</button>`}
+        <button type="button" class="sec btn-quitar" data-id="${r.id}" data-mc="${esc(r.m_control)}">Quitar</button>` : ""}</td></tr>`;
   }).join("");
   const trVis = todas.length ? todas.map(h => `<tr>
       <td>${fmtFecha(h.fecha)}</td><td><a href="ot-detalle.html?ot=${encodeURIComponent(h.id_ot)}">${esc(h.id_ot)}</a></td><td>${esc(h.m_control)}</td><td>${esc(h.cliente || "—")}</td>
@@ -239,6 +241,13 @@ async function abrirContenedor(id) {
       <label>desde <input type="date" id="cont-add-fecha" value="${new Date().toISOString().slice(0, 10)}"></label>
       <button type="button" id="cont-add-btn">Añadir</button>
     </div>
+    <div class="fila-form" id="mover-box" hidden style="background:#fff8e1;border:1.5px solid #f0d58a;border-radius:10px;padding:10px;">
+      <strong id="mover-titulo"></strong>
+      <label>Contenedor destino (Nº o ID): <input type="text" id="mover-destino" placeholder="Ej: 914/2024" list="mover-lista" style="min-width:200px;"></label>
+      <datalist id="mover-lista"></datalist>
+      <label>fecha <input type="date" id="mover-fecha" value="${new Date().toISOString().slice(0, 10)}"></label>
+      <button type="button" id="mover-ok">Mover</button> <button type="button" class="sec" id="mover-cancelar">Cancelar</button>
+    </div>
     <p class="msg-cont" style="color:#555;">Al añadir un MC, el que estaba puesto en este contenedor termina su estancia en esa fecha, y si el MC estaba en otro contenedor también se cierra allí.</p>
 
     <h4>Visitas durante las estancias</h4>
@@ -253,6 +262,80 @@ async function abrirContenedor(id) {
   document.getElementById("cont-guardar").onclick = () => guardarDatos(id);
   document.getElementById("cont-add-btn").onclick = () => anadirMc(id);
   cont.querySelectorAll(".btn-quitar").forEach(b => b.onclick = () => quitarEstancia(id, b.dataset.id, b.dataset.mc));
+  cont.querySelectorAll(".btn-fechas").forEach(b => b.onclick = () => guardarFechas(id, b.dataset.id));
+  cont.querySelectorAll(".btn-mover").forEach(b => b.onclick = () => abrirMover(id, b.dataset.id, b.dataset.mc));
+}
+
+// ---------- Editar las fechas de una estancia ----------
+async function guardarFechas(id, estId) {
+  const desde = document.querySelector(`.inp-desde[data-id="${estId}"]`).value || null;
+  const hasta = document.querySelector(`.inp-hasta[data-id="${estId}"]`).value || null;
+  if (desde && hasta && hasta < desde) { mensaje("⚠️ La fecha «hasta» no puede ser anterior a «desde».", true); return; }
+  const { error } = await supabaseClient.from("contenedor_estancia").update({ desde, hasta }).eq("id", estId);
+  if (error) { mensaje("No se pudieron guardar las fechas: " + error.message, true); return; }
+  await cargar();
+  abrirContenedor(id);
+  setTimeout(() => mensaje("✅ Fechas guardadas."), 50);
+}
+
+// ---------- Mover un MC a otro contenedor (existente o nuevo) ----------
+function abrirMover(id, estId, mc) {
+  const g = gruposPorId();
+  const est = filasEst.find(r => String(r.id) === String(estId));
+  const box = document.getElementById("mover-box");
+  box.hidden = false;
+  document.getElementById("mover-titulo").textContent = `Mover ${mc} a otro contenedor`;
+  const nums = [...new Set(Object.values(datosCont).filter(d => d.numero && d.contenedor_id !== id).map(d => d.numero))].sort();
+  document.getElementById("mover-lista").innerHTML = nums.map(n => `<option value="${esc(n)}">`).join("");
+  document.getElementById("mover-destino").value = "";
+  document.getElementById("mover-destino").focus();
+  document.getElementById("mover-cancelar").onclick = () => { box.hidden = true; };
+  document.getElementById("mover-ok").onclick = () => moverMc(id, est, mc);
+}
+
+async function moverMc(id, est, mc) {
+  const txt = document.getElementById("mover-destino").value.trim();
+  const fecha = document.getElementById("mover-fecha").value || new Date().toISOString().slice(0, 10);
+  if (!txt) { mensaje("Escribe el número (o ID) del contenedor destino.", true); return; }
+  if (est.desde && fecha < String(est.desde).slice(0, 10)) { mensaje("⚠️ La fecha es anterior a la entrada de este MC en el contenedor.", true); return; }
+  const g = gruposPorId();
+  const norm = t => String(t || "").trim().toUpperCase().replace(/\s+/g, "");
+  const cli = String(est.cliente || "").trim().toUpperCase();
+  // ¿existe ya el destino? (por ID o por número, del mismo cliente si se conoce)
+  let candidatos = Object.keys(g).filter(cid => cid !== id && (norm(cid) === norm(txt) || (datosCont[cid] && norm(datosCont[cid].numero) === norm(txt))));
+  const mismos = candidatos.filter(cid => !cli || !clientesDe(g, cid).length || clientesDe(g, cid).some(c => c.toUpperCase() === cli));
+  if (mismos.length) candidatos = mismos;
+  if (candidatos.length > 1) { mensaje(`Hay ${candidatos.length} contenedores que coinciden (${candidatos.join(", ")}). Escribe el ID exacto.`, true); return; }
+  const destExiste = candidatos[0] || null;
+  if (destExiste === id) { mensaje("Ese ya es este contenedor.", true); return; }
+  const texto = destExiste
+    ? `¿Mover ${mc} al contenedor existente ${(datosCont[destExiste] || {}).numero ? "Nº " + datosCont[destExiste].numero + " · " : ""}${destExiste} el ${fmtFecha(fecha)}?\n(El MC que esté puesto allí termina su estancia ese día.)`
+    : `¿Crear el contenedor nuevo Nº ${txt} y mover ahí a ${mc} el ${fmtFecha(fecha)}?`;
+  if (!confirm(texto)) return;
+  try {
+    // 1) termina la estancia aquí (y cualquier otra abierta de este MC)
+    for (const r of filasEst.filter(r => r.m_control === mc && !r.hasta)) {
+      const { error } = await supabaseClient.from("contenedor_estancia").update({ hasta: fecha }).eq("id", r.id);
+      if (error) throw error;
+    }
+    let destId = destExiste;
+    if (destId) {
+      for (const r of filasEst.filter(r => r.contenedor_id === destId && !r.hasta && r.m_control !== mc)) {
+        const { error } = await supabaseClient.from("contenedor_estancia").update({ hasta: fecha }).eq("id", r.id);
+        if (error) throw error;
+      }
+    } else {
+      // contenedor nuevo: su ID es el del MC si está libre; si no, uno propio
+      destId = (!g[mc] && !datosCont[mc]) ? mc : `${mc}-${Date.now().toString(36).toUpperCase()}`;
+      const { error } = await supabaseClient.from("contenedores").upsert({ contenedor_id: destId, numero: txt, nota: null, actualizado_en: new Date().toISOString() }, { onConflict: "contenedor_id" });
+      if (error) throw error;
+    }
+    const { error } = await supabaseClient.from("contenedor_estancia").insert({ contenedor_id: destId, m_control: mc, desde: fecha, hasta: null, cliente: est.cliente || null, mc_anterior: null, origen: "manual" });
+    if (error) throw error;
+    await cargar();
+    abrirContenedor(destId);
+    setTimeout(() => mensaje(`✅ ${mc} movido al contenedor ${txt}.`), 50);
+  } catch (err) { mensaje("No se pudo mover: " + (err.message || err), true); }
 }
 
 function mensaje(texto, error) {
