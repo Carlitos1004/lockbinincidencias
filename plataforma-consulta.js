@@ -49,10 +49,22 @@
     return { dispositivos, activos };
   }
 
+  // Lecturas de batería del equipo activo (la plataforma guarda las últimas 7), de la más reciente a la más antigua
+  function lecturasBateria(eq) {
+    const out = [];
+    for (let n = 1; n <= 7; n++) {
+      const valor = Number(eq && eq["batteryReading" + n]), f = eq && eq["batteryReading" + n + "At"];
+      if (f && Number.isFinite(valor) && valor > 0) out.push({ valor, f });
+    }
+    return out.sort((x, y) => new Date(y.f) - new Date(x.f));
+  }
+  const fmtV = v => String(Math.round(v * 100) / 100).replace(".", ",") + " V";
+
   function html({ dispositivos, activos }) {
     if (!dispositivos.length) return `<p>La plataforma no tiene ningún dispositivo con ese dato.</p>`;
     return dispositivos.map(d => {
       const act = activos.find(a => a.mc === String(d.serialBoard || "").toUpperCase());
+      const lect = lecturasBateria(act && act.eq);
       const chipActivo = act
         ? `<span class="orep-badge orep-ok" style="background:#e4f3e0;color:#2e7d32;">🟢 Activo en un equipo${act.eq.serial ? " · contenedor " + esc(act.eq.serial) : ""}</span>`
         : `<span class="orep-badge" style="background:#ececec;color:#555;">⚪ No está activo en ningún equipo (desvinculado o sin instalar)</span>`;
@@ -62,6 +74,8 @@
         ["Cliente del dispositivo", d.deviceCustomerName],
         ["Cliente del equipo activo", act && act.eq.customerName],
         ["Batería", [d.serialBattery, d.batteryModelCode].filter(Boolean).join(" · ")],
+        ["Última lectura de batería", act ? (lect.length ? fmtV(lect[0].valor) + " · " + fechaHora(lect[0].f) : "Sin lecturas en la plataforma") : null],
+        ["Lecturas anteriores", lect.length > 1 ? lect.slice(1).map(l => fmtV(l.valor) + " (" + fecha(l.f) + ")").join("  ·  ") : null],
         ["Cierre", [d.serialLock, d.lockModelCode].filter(Boolean).join(" · ")],
         ["Lector", [d.serialReader, d.readerModelCode].filter(Boolean).join(" · ")],
         ["Fecha de instalación", fecha(d.setupDate)], ["Fecha de fabricación", fecha(d.manufacturedDate)],
