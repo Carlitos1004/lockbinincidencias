@@ -211,7 +211,7 @@ async function abrirContenedor(id) {
       <td>${r.id_ot_entrada ? esc(r.id_ot_entrada) : "—"} → ${r.id_ot_salida ? esc(r.id_ot_salida) : "—"}</td>
       <td>${esc(r.origen || "—")}</td>
       <td style="white-space:nowrap;">${r.id ? `<button type="button" class="sec btn-fechas" data-id="${r.id}">Guardar fechas</button>
-        ${r.hasta ? "" : `<button type="button" class="sec btn-mover" data-id="${r.id}" data-mc="${esc(r.m_control)}">Mover a otro contenedor</button>`}
+        <button type="button" class="sec btn-mover" data-id="${r.id}" data-mc="${esc(r.m_control)}" title="${r.hasta ? "Este MC ya salió de aquí: lo coloca en otro contenedor" : "Retira el MC de aquí y lo coloca en otro contenedor"}">Mover a otro contenedor</button>
         <button type="button" class="sec btn-quitar" data-id="${r.id}" data-mc="${esc(r.m_control)}">Quitar</button>` : ""}</td></tr>`;
   }).join("");
   const trVis = todas.length ? todas.map(h => `<tr>
@@ -284,7 +284,8 @@ function abrirMover(id, estId, mc) {
   const est = filasEst.find(r => String(r.id) === String(estId));
   const box = document.getElementById("mover-box");
   box.hidden = false;
-  document.getElementById("mover-titulo").textContent = `Mover ${mc} a otro contenedor`;
+  document.getElementById("mover-titulo").textContent = est && est.hasta ? `Colocar ${mc} (ya salió de aquí) en otro contenedor` : `Mover ${mc} a otro contenedor`;
+  if (est && est.hasta) document.getElementById("mover-fecha").value = String(est.hasta).slice(0, 10);
   const nums = [...new Set(Object.values(datosCont).filter(d => d.numero && d.contenedor_id !== id).map(d => d.numero))].sort();
   document.getElementById("mover-lista").innerHTML = nums.map(n => `<option value="${esc(n)}">`).join("");
   document.getElementById("mover-destino").value = "";
@@ -297,6 +298,7 @@ async function moverMc(id, est, mc) {
   const txt = document.getElementById("mover-destino").value.trim();
   const fecha = document.getElementById("mover-fecha").value || new Date().toISOString().slice(0, 10);
   if (!txt) { mensaje("Escribe el número (o ID) del contenedor destino.", true); return; }
+  if (est.hasta && fecha < String(est.hasta).slice(0, 10)) { mensaje("⚠️ La fecha es anterior a la salida de este MC del contenedor.", true); return; }
   if (est.desde && fecha < String(est.desde).slice(0, 10)) { mensaje("⚠️ La fecha es anterior a la entrada de este MC en el contenedor.", true); return; }
   const g = gruposPorId();
   const norm = t => String(t || "").trim().toUpperCase().replace(/\s+/g, "");
