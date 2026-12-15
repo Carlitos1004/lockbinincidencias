@@ -142,3 +142,124 @@ $("cp-desvincular").addEventListener("click", async () => {
     $("cp-desv-lista").dispatchEvent(new Event("input"));
   } finally { btn.disabled = !$("cp-conf-desv").checked; }
 });
+
+// =========================================================================
+// CAMBIO POR LOTES: una línea por equipo («MC  serial [serial…]»), con vista previa antes de aplicar
+// =========================================================================
+const TIPO_POR_PREFIJO = { BA: "battery", CE: "lock", LE: "reader" };
+let lote = [];   // [{ mc, comps, e, estado, texto }]
+
+function leerLote() {
+  const filas = [], problemas = [];
+  ($("cp-lote-texto").value || "").toUpperCase().split(/\r?\n/).forEach((linea, i) => {
+    const toks = linea.split(/[\s,;\t]+/).map(t => t.trim()).filter(Boolean);
+    if (!toks.length) return;
+    const mc = toks.find(t => /^MC\d{4,12}$/.test(t));
+    if (!mc) { problemas.push(`Línea ${i + 1}: no encuentro un MC (${linea.trim()})`); return; }
+    const comps = {};
+    toks.filter(t => t !== mc).forEach(t => {
+      const tipo = TIPO_POR_PREFIJO[t.slice(0, 2)];
+      if (!tipo || !/^[A-Z]{2}\d{4,}$/.test(t)) { problemas.push(`Línea ${i + 1}: «${t}» no parece un serial (BA…, CE… o LE…)`); return; }
+      if (comps[tipo] && comps[tipo] !== t) problemas.push(`Línea ${i + 1}: dos seriales de ${NOMBRE[tipo].toLowerCase()} para ${mc}`);
+      comps[tipo] = t;
+    });
+    if (!Object.keys(comps).length) { problemas.push(`Línea ${i + 1}: ${mc} no trae ningún serial nuevo`); return; }
+    filas.push({ mc, comps });
+  });
+  // duplicados dentro del propio lote
+  const vistoMc = {}, vistoSerial = {};
+  filas.forEach(f => {
+    Object.entries(f.comps).forEach(([k, v]) => {
+      const clave = f.mc + "|" + k;
+      if (vistoMc[clave]) problemas.push(`${f.mc}: ${NOMBRE[k].toLowerCase()} repetido en el lote`);
+      vistoMc[clave] = true;
+      if (vistoSerial[v] && vistoSerial[v] !== f.mc) problemas.push(`El serial ${v} aparece en ${vistoSerial[v]} y en ${f.mc}`);
+      vistoSerial[v] = f.mc;
+    });
+  });
+  return { filas, problemas };
+}
+
+$("cp-lote-texto").addEventListener("input", () => {
+  lote = []; $("cp-lote-aplicar").disabled = true; $("cp-lote-tabla").innerHTML = "";
+  const n = leerLote().filas.length;
+  $("cp-lote-cuenta").textContent = n ? `${n} equipo(s) detectado(s).` : "Una línea por equipo.";
+});
+
+$("cp-lote-revisar").addEventListener("click", async () => {
+  const sal = $("cp-lote-salida"), { filas, problemas } = leerLote();
+  lote = []; $("cp-lote-aplicar").disabled = true;
+  if (problemas.length) { sal.textContent = "⚠️ Corrige esto antes de seguir:\n" + problemas.join("\n"); $("cp-lote-tabla").innerHTML = ""; return; }
+  if (!filas.length) { sal.textContent = "Pega al menos una línea."; return; }
+  const btn = $("cp-lote-revisar"); btn.disabled = true;
+  try {
+    for (let i = 0; i < filas.length; i++) {
+      sal.textContent = `Consultando la plataforma ${i + 1} de ${filas.length}…`;
+      const f = filas[i];
+      try {
+        const j = await puente({ accion: "equipos", serialBoard: f.mc });
+        f.e = (j.items || []).find(x => String(x.serialBoard || "").toUpperCase() === f.mc) || null;
+      } catch (err) { f.e = null; f.error = err.message; }
+      f.estado = f.error ? "error" : !f.e ? "no_activo" : "ok";
+    }
+    lote = filas;
+    const ACT = { battery: "serialBattery", lock: "serialLock", reader: "serialReader" };
+    $("cp-lote-tabla").innerHTML = `<table class="tabla-revision"><thead><tr><th>MC</th><th>Cliente</th><th>Componente</th><th>Ahora</th><th>Nuevo</th><th>Resultado previsto</th></tr></thead><tbody>` +
+      filas.map(f => Object.entries(f.comps).map(([k, v], j) => {
+        const ahora = f.e ? (f.e[ACT[k]] || "—") : "—";
+        const prev = f.estado === "error" ? "❌ " + f.error : f.estado === "no_activo" ? "⚠️ No está activo en la plataforma: se omite" : String(ahora).toUpperCase() === v ? "ya estaba así" : "✅ se cambiará";
+        return `<tr><td>${j ? "" : "<strong>" + f.mc + "</strong>"}</td><td>${j || !f.e ? "" : (f.e.customerName || f.e.deviceCustomerName || "—")}</td><td>${NOMBRE[k]}</td><td>${ahora}</td><td><strong>${v}</strong></td><td>${prev}</td></tr>`;
+      }).join("")).join("") + `</tbody></table>`;
+    const aplicables = filas.filter(f => f.estado === "ok").length;
+    sal.textContent = `${aplicables} de ${filas.length} equipos se pueden cambiar.` + (aplicables < filas.length ? " Los demás se omitirán." : "");
+    $("cp-lote-aplicar").disabled = !aplicables;
+  } finally { btn.disabled = false; }
+});
+
+// Aplica un equipo: plataforma + Vida + Equipos (igual que el cambio individual)
+async function aplicarUno(f, nota) {
+  const mc = f.mc, previos = { battery: f.e.serialBattery, lock: f.e.serialLock, reader: f.e.serialReader };
+  const r = await componentesEnPlataforma(supabaseClient, mc, f.comps);
+  if (r.resultado === "no_esta_en_plataforma") return { ok: false, texto: `⚠️ ${mc}: no está activo en la plataforma, no se cambió nada.` };
+  const ETIQ = { cambiado: "✅", sin_cambio: "ya estaba así", error: "❌ error", no_intentado: "— no intentado" };
+  const partes = (r.componentes || []).map(c => `${SIG[c.componente]} ${c.valor} ${ETIQ[c.resultado] || c.resultado}`);
+  const hechos = (r.componentes || []).filter(c => c.resultado === "cambiado" || c.resultado === "sin_cambio");
+  const cambiados = hechos.filter(c => c.resultado === "cambiado");
+  const extra = [];
+  if (hechos.length) {
+    const eq = await datosEquipo(mc);
+    let vida = false;
+    for (const c of cambiados) {
+      const notas = `${NOMBRE[c.componente]}: ${previos[c.componente] || "—"} → ${c.valor} (cambio manual en plataforma, por lotes)${nota ? " · " + nota : ""}`;
+      const { error } = await supabaseClient.from("historial_equipo").insert({ imei: eq.imei || null, mc, tipo_evento: "Cambio de componente", cliente: eq.cliente || null, [COL[c.componente]]: c.valor, notas });
+      if (error) extra.push("⚠️ no se anotó en la Vida: " + error.message); else vida = true;
+      await supabaseClient.from("entregas_cliente_items").update({ estado: "Instalada", mc_instalado: mc, instalada_en: new Date().toISOString() }).eq("serial", c.valor).eq("estado", "En stock del cliente");
+    }
+    const upd = { actualizado_en: new Date().toISOString() };
+    hechos.forEach(c => { upd[COL[c.componente]] = c.valor; });
+    const { error: eU } = await supabaseClient.from("equipos").update(upd).eq("m_control", mc);
+    if (eU) extra.push("⚠️ no se actualizó Equipos: " + eU.message);
+    if (vida && eq.imei) await supabaseClient.rpc("recalcular_registro_maestro", { p_imei: eq.imei });
+    if (vida) extra.push("📒 Vida");
+  }
+  return { ok: r.ok, texto: `${r.ok ? "🌐" : "⚠️"} ${mc}: ${partes.join(" · ")}${extra.length ? " · " + extra.join(" · ") : ""}${!r.ok && r.mensaje ? " (" + r.mensaje + ")" : ""}` };
+}
+
+$("cp-lote-aplicar").addEventListener("click", async () => {
+  const sal = $("cp-lote-salida"), aplicables = lote.filter(f => f.estado === "ok");
+  if (!aplicables.length) return;
+  const nCambios = aplicables.reduce((a, f) => a + Object.keys(f.comps).length, 0);
+  if (!confirm(`Se aplicarán ${nCambios} cambio(s) de componentes en ${aplicables.length} equipo(s) de la plataforma.\n\n¿Aplicar el lote?`)) return;
+  const btn = $("cp-lote-aplicar"), rev = $("cp-lote-revisar"); btn.disabled = true; rev.disabled = true;
+  const nota = $("cp-lote-nota").value.trim(), lineas = []; let fallos = 0;
+  try {
+    for (let k = 0; k < aplicables.length; k++) {   // uno tras otro; si se corta, lo ya aplicado no se repite al volver a lanzar
+      sal.textContent = `Aplicando ${k + 1} de ${aplicables.length}: ${aplicables[k].mc}…\n` + lineas.join("\n");
+      const r = await aplicarUno(aplicables[k], nota).catch(e => ({ ok: false, texto: `❌ ${aplicables[k].mc}: ${e.message}` }));
+      if (!r.ok) fallos++;
+      lineas.push(r.texto);
+    }
+    sal.textContent = (fallos ? `⚠️ ${aplicables.length - fallos} de ${aplicables.length} equipos aplicados; ${fallos} con problema (puedes volver a lanzar solo esos).` : `✅ ${aplicables.length} equipo(s) aplicados.`) + "\n" + lineas.join("\n");
+    if (!fallos) { $("cp-lote-texto").value = ""; $("cp-lote-tabla").innerHTML = ""; lote = []; $("cp-lote-cuenta").textContent = "Una línea por equipo."; }
+  } finally { rev.disabled = false; btn.disabled = !lote.length; }
+});

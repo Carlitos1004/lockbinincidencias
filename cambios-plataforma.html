@@ -38,6 +38,7 @@
   #cp-desv-cuenta { font-size: .85rem; color: var(--gris-500, #666); margin: 6px 0 0; }
   #cp-desvincular:not(:disabled) { background: #c0392b; color: #fff; border-color: #c0392b; }
   #cp-salida { white-space: pre-wrap; margin: 0; font-size: .88rem; background: #f6f8f6; border-radius: 10px; padding: 0; }
+  #cp-lote-salida { white-space: pre-wrap; margin: 8px 0 0; font-size: .88rem; }
   #cp-salida:not(:empty) { padding: 12px 14px; margin-top: 4px; }
   @media (max-width: 600px) { .cp-tarjeta { padding: 16px; } }
 </style>
@@ -77,6 +78,22 @@
     <div class="cp-acciones">
       <button id="cp-aplicar" class="btn-primario" type="button">🌐 Aplicar cambios de componentes</button>
     </div>
+  </div>
+
+  <div class="cp-tarjeta">
+    <h2>📦 Cambiar componentes por lotes</h2>
+    <p class="cp-sub">Pega una línea por equipo: el MC y los seriales nuevos (BA…, CE… o LE…), separados por espacio, coma o tabulador. También puedes pegarlo desde Excel. Antes de aplicar se comprueba cada equipo en la plataforma.</p>
+    <label>Equipos y seriales nuevos
+      <textarea id="cp-lote-texto" rows="8" placeholder="MC2400056  BA2500123&#10;MC2400138  BA2500124&#10;MC2400178  BA2500125  LE2500999"></textarea>
+    </label>
+    <p id="cp-lote-cuenta" class="cp-ayuda">Una línea por equipo.</p>
+    <label class="cp-nota">Motivo / nota para todos (opcional)<input type="text" id="cp-lote-nota"></label>
+    <div class="cp-acciones">
+      <button id="cp-lote-revisar" class="btn-secundario" type="button">🔍 Revisar lote</button>
+      <button id="cp-lote-aplicar" class="btn-primario" type="button" disabled>🌐 Aplicar lote</button>
+    </div>
+    <div id="cp-lote-tabla" style="overflow-x:auto;margin-top:12px;"></div>
+    <pre id="cp-lote-salida"></pre>
   </div>
 
   <div class="cp-tarjeta cp-peligro">
