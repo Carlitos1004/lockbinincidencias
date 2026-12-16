@@ -35,7 +35,6 @@
   .mo-quitar { border:1.5px solid #e0b4ae; background:#fff5f4; color:#b3372b; border-radius:8px; padding:6px 10px; font-weight:700; cursor:pointer; }
   #qr-zona { margin:10px 0; } #qr-lector { width:100%; border-radius:12px; overflow:hidden; }
   .mo-msg { margin:10px 0 0; font-weight:600; } .mo-msg.err { color:#b3372b; } .mo-msg.ok { color:#2e7d32; }
-  #ocr-res button { margin:4px 6px 0 0; padding:8px 14px; border:1.5px solid #bcd0c2; background:#f1f7f2; border-radius:10px; font-weight:700; font-size:1rem; cursor:pointer; }
   .mo-vacio { color:#777; padding:10px 0; }
 </style>
 </head>
@@ -77,12 +76,7 @@
           <label>MC<input type="text" id="l-mc" placeholder="MC2500123" autocapitalize="characters" autocomplete="off"></label>
           <button type="button" class="mo-cam" id="cam-mc" title="Escanear MC">📷</button>
         </div>
-        <div class="mo-fila">
-          <label>Nº de contenedor<input type="text" id="l-num" placeholder="Ej: 914/2024" autocapitalize="characters" autocomplete="off"></label>
-          <button type="button" class="mo-cam" id="cam-num" title="Leer el número con la cámara (foto)">📷</button>
-        </div>
-        <input type="file" id="ocr-file" accept="image/*" capture="environment" hidden>
-        <div id="ocr-res" class="mo-msg" hidden></div>
+        <label>Nº de contenedor<input type="text" id="l-num" placeholder="Ej: 914/2024" autocapitalize="characters" autocomplete="off"></label>
         <div id="qr-zona" hidden>
           <div id="qr-lector"></div>
           <button type="button" class="mo-btn sec" id="qr-cancelar">Cerrar cámara</button>
@@ -97,7 +91,6 @@
         <div id="l-lista"></div>
       </div>
 
-      <button type="button" class="mo-btn enviar" id="o-enviar">📤 Enviar orden al manager</button>
       <p class="mo-msg" id="o-msg"></p>
     </div>
 
@@ -106,7 +99,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="config.js"></script>
 <script>const ROLES_PERMITIDOS = ["montador", "manager"];</script>
 <script src="sesion-multi.js"></script>

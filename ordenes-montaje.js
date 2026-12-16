@@ -100,8 +100,8 @@ function pintarDetalle() {
       <button type="button" class="om-btn sec" id="d-asignar">Guardar asignación</button></div>` : ""}
     <div class="om-acciones">
       <button type="button" class="om-btn" id="d-aplicar" ${pendientes.length ? "" : "disabled"}>✅ Aplicar las marcadas</button>
-      <button type="button" class="om-btn sec" id="d-reabrir" ${o.estado === "Abierta" ? "disabled" : ""}>↩ Devolver al montador (reabrir)</button>
-      <button type="button" class="om-btn sec" id="d-revisada" ${o.estado === "Revisada" ? "disabled" : ""}>Marcar la orden como revisada</button>
+      <button type="button" class="om-btn sec" id="d-reabrir" ${o.estado === "Abierta" ? "disabled" : ""}>↩ Reabrir (el montador puede seguir añadiendo)</button>
+      <button type="button" class="om-btn sec" id="d-revisada" ${o.estado === "Revisada" ? "disabled" : ""}>🔒 Cerrar la orden (revisada)</button>
       <button type="button" class="om-btn peligro" id="d-borrar">🗑 Borrar orden</button>
       <button type="button" class="om-btn sec" id="d-cerrar">Cerrar</button>
     </div>`;
@@ -138,7 +138,6 @@ async function aplicar() {
   }
   msg(`✅ ${hechas} aplicada(s)` + (fallos.length ? `\n⚠️ ${fallos.length} con problema:\n` + fallos.join("\n") : ""), !fallos.length);
   await abrir(ordenAbierta.id);
-  if (!lineas.some(l => !l.aplicada_en) && ordenAbierta.estado !== "Revisada") await cambiarEstado("Revisada", true);
   await cargar();
 }
 
@@ -146,12 +145,12 @@ async function cambiarEstado(estado, silencioso) {
   const cambios = { estado };
   if (estado === "Revisada") { cambios.revisada_en = new Date().toISOString(); cambios.revisada_por = miNombre; }
   if (estado === "Abierta") { cambios.enviada_en = null; cambios.revisada_en = null; }
-  if (!silencioso && estado === "Abierta" && !confirm("¿Devolver la orden al montador para que la corrija?")) return;
+  if (!silencioso && estado === "Abierta" && !confirm("¿Reabrir la orden para que el montador pueda seguir añadiendo equipos?")) return;
   const { error } = await supabaseClient.from("ordenes_montaje").update(cambios).eq("id", ordenAbierta.id);
   if (error) { msg("No se pudo cambiar el estado: " + error.message); return; }
   ordenAbierta.estado = estado;
   await cargar(); pintarDetalle();
-  if (!silencioso) msg(`Orden ${estado === "Abierta" ? "devuelta al montador" : "marcada como " + estado.toLowerCase()}.`, true);
+  if (!silencioso) msg(`Orden ${estado === "Abierta" ? "reabierta" : "cerrada (revisada)"}.`, true);
 }
 
 async function borrar() {

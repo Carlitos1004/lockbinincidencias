@@ -64,8 +64,7 @@ function pintarOrden() {
   $("o-sub").textContent = `${fmtFecha(o.fecha)}${o.montador_nombre ? " · " + o.montador_nombre : ""}`;
   $("o-com-ver").textContent = o.comentario ? "💬 " + o.comentario : "";
   $("caja-anotar").hidden = !abierta;
-  $("o-enviar").hidden = !abierta;
-  msg("o-msg", abierta ? "" : (o.estado === "Enviada" ? "Enviada al manager. Ya no se puede editar." : o.estado === "Revisada" ? "Revisada por el manager." : "Toma la orden para empezar a anotar."), abierta ? "" : "ok");
+  msg("o-msg", abierta ? "" : (o.estado === "Abierta" ? "Toma la orden para empezar a anotar." : "Orden cerrada por el manager. Ya no se puede editar."), abierta ? "" : "ok");
   pintarLineas();
   if (abierta) $("l-mc").focus();
 }
@@ -137,16 +136,6 @@ $("l-anadir").onclick = anadirLinea;
 }));
 $("l-mc").addEventListener("blur", () => { if ($("l-mc").value) $("l-mc").value = limpiarMc($("l-mc").value); });
 
-// ---------------- Enviar ----------------
-$("o-enviar").onclick = async () => {
-  if (!lineas.length) { msg("o-msg", "Anota al menos un equipo antes de enviar.", "err"); return; }
-  const conAviso = lineas.filter(l => l.aviso).length;
-  if (!confirm(`Vas a enviar ${codigo(ordenActual.numero)} con ${lineas.length} equipo(s)${conAviso ? ` (${conAviso} con avisos)` : ""}.\nDespués ya no podrás editarla.\n\n¿Enviar?`)) return;
-  const { error } = await supabaseClient.from("ordenes_montaje").update({ estado: "Enviada", enviada_en: new Date().toISOString() }).eq("id", ordenActual.id);
-  if (error) { msg("o-msg", "No se pudo enviar: " + error.message, "err"); return; }
-  ordenActual.estado = "Enviada"; detenerScanner(); pintarOrden();
-};
-
 // ---------------- Cámara (QR / códigos de barras) ----------------
 function detenerScanner() {
   if (scanner) { const s = scanner; scanner = null; s.stop().then(() => s.clear()).catch(() => {}); }
@@ -167,47 +156,4 @@ function escanear(destinoId) {
   }, () => {}).catch(err => { detenerScanner(); alert("No se pudo usar la cámara (revisa el permiso del navegador). Puedes escribir el dato a mano.\n\n" + err); });
 }
 $("cam-mc").onclick = () => escanear("l-mc");
-// El número del contenedor es texto impreso: se hace una foto y se lee con OCR (Tesseract en el navegador)
-let ocrWorker = null;
-async function prepararImagen(archivo) {
-  const url = URL.createObjectURL(archivo);
-  const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; });
-  const maximo = 1800, k = Math.min(1, maximo / Math.max(img.width, img.height));
-  const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  const g = c.getContext("2d"); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-  // escala de grises con algo de contraste: ayuda a leer números pintados o pegados en el contenedor
-  const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
-  for (let i = 0; i < p.length; i += 4) { let v = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; v = Math.max(0, Math.min(255, (v - 128) * 1.4 + 128)); p[i] = p[i + 1] = p[i + 2] = v; }
-  g.putImageData(d, 0, 0);
-  return c;
-}
-function candidatosNumero(texto) {
-  const t = String(texto || "").replace(/[Oo]/g, "0").replace(/[lI|]/g, "1");
-  const lista = [];
-  (t.match(/\d{1,6}\s*[\/\-\\]\s*\d{2,4}/g) || []).forEach(x => lista.push(x.replace(/\s+/g, "").replace(/[\-\\]/g, "/")));
-  if (!lista.length) (t.match(/\d{2,8}/g) || []).forEach(x => lista.push(x));
-  return [...new Set(lista)].slice(0, 5);
-}
-$("cam-num").onclick = () => { detenerScanner(); $("ocr-file").value = ""; $("ocr-file").click(); };
-$("ocr-file").addEventListener("change", async ev => {
-  const archivo = ev.target.files && ev.target.files[0]; if (!archivo) return;
-  const res = $("ocr-res"); res.hidden = false; res.className = "mo-msg"; res.textContent = "Leyendo el número…";
-  if (typeof Tesseract === "undefined") { res.className = "mo-msg err"; res.textContent = "No se cargó el lector de texto. Escribe el número a mano."; return; }
-  try {
-    const canvas = await prepararImagen(archivo);
-    if (!ocrWorker) {
-      ocrWorker = await Tesseract.createWorker("eng");
-      await ocrWorker.setParameters({ tessedit_char_whitelist: "0123456789/-\\ ", tessedit_pageseg_mode: "11" });
-    }
-    const { data } = await ocrWorker.recognize(canvas);
-    const cand = candidatosNumero(data.text);
-    if (!cand.length) { res.className = "mo-msg err"; res.textContent = "No pude leer ningún número. Acércate un poco, evita reflejos y repite la foto, o escríbelo a mano."; return; }
-    $("l-num").value = cand[0]; origenEscaneo = "escaneo";
-    res.className = "mo-msg ok";
-    res.innerHTML = `Leído: <strong>${esc(cand[0])}</strong>. Revísalo antes de añadir.` +
-      (cand.length > 1 ? `<br>Otras lecturas: ${cand.slice(1).map(c => `<button type="button" class="ocr-op" data-v="${esc(c)}">${esc(c)}</button>`).join("")}` : "");
-    res.querySelectorAll(".ocr-op").forEach(b => b.onclick = () => { $("l-num").value = b.dataset.v; });
-    $("l-num").focus();
-  } catch (e) { res.className = "mo-msg err"; res.textContent = "No se pudo leer la foto: " + (e.message || e) + ". Escribe el número a mano."; }
-});
 $("qr-cancelar").onclick = detenerScanner;
