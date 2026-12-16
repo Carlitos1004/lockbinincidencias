@@ -44,7 +44,16 @@ function pintarLista() {
   $("om-tbody").querySelectorAll(".om-ver").forEach(b => b.onclick = () => abrir(b.dataset.id));
 }
 ["f-estado", "f-cliente"].forEach(id => $(id).addEventListener("change", pintarLista));
-$("f-refrescar").onclick = cargar;
+$("f-refrescar").onclick = async () => {
+  const btn = $("f-refrescar"); btn.disabled = true;
+  try {
+    await cargar();
+    // si hay una orden abierta, se recargan también sus líneas
+    if (ordenAbierta && !$("om-detalle").hidden) { const id = ordenAbierta.id; if (ordenes.some(o => o.id === id)) await abrir(id); }
+    const hora = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    msg(`↻ Actualizado a las ${hora}: ${ordenes.length} órdenes.`, true);
+  } finally { btn.disabled = false; }
+};
 
 // ---------- Detalle ----------
 async function abrir(id) {
