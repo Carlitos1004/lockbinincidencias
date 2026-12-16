@@ -32,7 +32,7 @@ async function cargarOrdenes() {
   const n = {}; (ls || []).forEach(l => { n[l.orden_id] = (n[l.orden_id] || 0) + 1; });
   const tarjeta = (o, extra) => `<button type="button" class="mo-orden" data-id="${o.id}">
       <strong>${codigo(o.numero)}</strong> · ${esc(o.cliente)} <span class="mo-chip mo-${o.estado}">${o.estado}</span>
-      <small>${fmtFecha(o.fecha)}${o.zona ? " · " + esc(o.zona) : ""}${extra}</small></button>`;
+      <small>${fmtFecha(o.fecha)}${extra}</small></button>`;
   cont.innerHTML = mias.length ? mias.map(o => tarjeta(o, ` · ${n[o.id] || 0} equipos`)).join("") : `<p class="mo-vacio">No tienes órdenes asignadas.</p>`;
   $("h-libres").hidden = !libres.length;
   libresCont.innerHTML = libres.map(o => tarjeta(o, " · sin asignar")).join("");
@@ -61,7 +61,7 @@ function pintarOrden() {
   const o = ordenActual, mia = o.asignado_a === yo.id, abierta = o.estado === "Abierta" && mia;
   $("o-tomar").hidden = !(o.estado === "Abierta" && !o.asignado_a);
   $("o-titulo").innerHTML = `${codigo(o.numero)} · ${esc(o.cliente)} <span class="mo-chip mo-${o.estado}">${o.estado}</span>`;
-  $("o-sub").textContent = `${fmtFecha(o.fecha)}${o.zona ? " · " + o.zona : ""}${o.montador_nombre ? " · " + o.montador_nombre : ""}`;
+  $("o-sub").textContent = `${fmtFecha(o.fecha)}${o.montador_nombre ? " · " + o.montador_nombre : ""}`;
   $("o-com-ver").textContent = o.comentario ? "💬 " + o.comentario : "";
   $("caja-anotar").hidden = !abierta;
   $("o-enviar").hidden = !abierta;
@@ -110,11 +110,13 @@ async function anadirLinea() {
   try {
     const { data: v, error: eV } = await supabaseClient.rpc("montaje_validar", { p_mc: mc, p_cliente: ordenActual.cliente, p_numero: num, p_orden: ordenActual.id });
     if (eV) throw eV;
-    const avisos = (v && v.avisos) || [];
-    if (v && v.existe === false) {
-      if (!confirm(`${avisos[0]}\n\nRevisa que el MC esté bien escrito. ¿Anotarlo de todos modos? (el manager lo verá marcado)`)) { btn.disabled = false; msg("l-msg", ""); return; }
-    } else if (avisos.length) {
-      if (!confirm("⚠️ " + avisos.join("\n⚠️ ") + "\n\n¿Anotarlo de todos modos?")) { btn.disabled = false; msg("l-msg", ""); return; }
+    // «No existe en Equipos» y «figura con otro cliente» se dicen igual: el MC no existe para este cliente
+    const normCli = t => String(t || "").trim().toUpperCase();
+    const noExiste = v && (v.existe === false || (v.cliente_mc && normCli(v.cliente_mc) !== normCli(ordenActual.cliente)));
+    const avisos = ((v && v.avisos) || []).filter(a => !/no existe en Equipos|figura con el cliente/.test(a));
+    if (noExiste) avisos.unshift(`El MC ${mc} no existe para ${ordenActual.cliente}.`);
+    if (avisos.length) {
+      if (!confirm((noExiste && avisos.length === 1 ? "" : "⚠️ ") + avisos.join("\n⚠️ ") + "\n\n¿Anotarlo de todos modos?")) { btn.disabled = false; msg("l-msg", ""); return; }
     }
     const { error } = await supabaseClient.from("montaje_lineas").insert({
       orden_id: ordenActual.id, m_control: mc, numero_contenedor: num, nota: nota || null, aviso: avisos.length ? avisos.join(" · ") : null, origen: origenEscaneo

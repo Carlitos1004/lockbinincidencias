@@ -35,7 +35,7 @@ function pintarLista() {
   const v = ordenes.filter(o => (!fe || o.estado === fe) && (!fc || o.cliente === fc));
   $("om-tbody").innerHTML = v.map(o => {
     const c = cuentas[o.id] || { n: 0, ap: 0 };
-    return `<tr><td><strong>${codigo(o.numero)}</strong></td><td>${esc(o.cliente)}${o.zona ? `<br><small>${esc(o.zona)}</small>` : ""}</td><td>${fmtFecha(o.fecha)}</td>
+    return `<tr><td><strong>${codigo(o.numero)}</strong></td><td>${esc(o.cliente)}</td><td>${fmtFecha(o.fecha)}</td>
       <td>${esc(o.montador_nombre || "Sin asignar")}</td><td>${c.n}${c.ap ? ` <small>(${c.ap} aplicadas)</small>` : ""}</td>
       <td><span class="om-chip om-${o.estado}">${o.estado}</span></td><td><button type="button" class="om-ver" data-id="${o.id}">Abrir</button></td></tr>`;
   }).join("") || `<tr><td colspan="7">No hay órdenes con esos filtros.</td></tr>`;
@@ -87,7 +87,7 @@ function pintarDetalle() {
   const o = ordenAbierta, det = $("om-detalle");
   const pendientes = lineas.filter(l => !l.aplicada_en);
   det.innerHTML = `<h3 style="margin-top:0;">${codigo(o.numero)} · ${esc(o.cliente)} <span class="om-chip om-${o.estado}">${o.estado}</span></h3>
-    <div class="om-info">${fmtFecha(o.fecha)}${o.zona ? " · " + esc(o.zona) : ""} · ${esc(o.montador_nombre || "sin asignar")}${o.comentario ? `<br>💬 ${esc(o.comentario)}` : ""}</div>
+    <div class="om-info">${fmtFecha(o.fecha)} · ${esc(o.montador_nombre || "sin asignar")}${o.comentario ? `<br>💬 ${esc(o.comentario)}` : ""}</div>
     <table class="tabla-revision" style="margin-top:12px;"><thead><tr><th><input type="checkbox" id="d-todas" title="Marcar las sin avisos"></th><th>MC</th><th>Nº contenedor</th><th>Lo que anotó</th><th>Efecto al aplicar</th></tr></thead>
     <tbody>${lineas.map(l => {
       const e = efectos[l.id];
@@ -184,12 +184,12 @@ $("nv-crear").onclick = async () => {
   if (!cliente) { msg("Elige el cliente."); return; }
   const asignado = $("nv-montador").value || null, m = montadores.find(x => x.id === asignado);
   const { data: { user } } = await supabaseClient.auth.getUser();
-  const fila = { cliente, zona: $("nv-zona").value.trim() || null, comentario: $("nv-comentario").value.trim() || null,
+  const fila = { cliente, comentario: $("nv-comentario").value.trim() || null,
     usuario_id: user.id, usuario_nombre: miNombre, asignado_a: asignado, montador_nombre: m ? m.nombre : null };
   if ($("nv-fecha").value) fila.fecha = $("nv-fecha").value;
   const { data, error } = await supabaseClient.from("ordenes_montaje").insert(fila).select().single();
   if (error) { msg("No se pudo crear: " + error.message + " (¿Corriste el SQL 121?)"); return; }
-  $("nv-form").hidden = true; $("nv-abrir").hidden = false; $("nv-zona").value = ""; $("nv-comentario").value = "";
+  $("nv-form").hidden = true; $("nv-abrir").hidden = false; $("nv-comentario").value = "";
   await cargar();
   msg(`✅ ${codigo(data.numero)} creada${m ? " y asignada a " + m.nombre : " (sin asignar)"}.`, true);
 };
