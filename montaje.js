@@ -156,13 +156,14 @@ function escanear(destinoId) {
   detenerScanner();
   $("qr-zona").hidden = false; $("qr-lector").innerHTML = "";
   $("qr-zona").scrollIntoView({ behavior: "smooth", block: "center" });
-  // Solo los formatos que usamos (mucho más rápido que probarlos todos), y se analiza casi todo el encuadre
+  // Solo QR (el formato de las etiquetas de los MC): mucho más rápido que probar todos los formatos, y se analiza casi todo el encuadre
   const F = typeof Html5QrcodeSupportedFormats !== "undefined" ? Html5QrcodeSupportedFormats : null;
-  scanner = new Html5Qrcode("qr-lector", F ? { formatsToSupport: [F.QR_CODE, F.CODE_128, F.CODE_39, F.DATA_MATRIX, F.EAN_13], useBarCodeDetectorIfSupported: true, verbose: false } : { verbose: false });
+  scanner = new Html5Qrcode("qr-lector", F ? { formatsToSupport: [F.QR_CODE], useBarCodeDetectorIfSupported: true, verbose: false } : { verbose: false });
   destinoFoto = destinoId;
   const s = scanner;
-  s.start({ facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
-    { fps: 15, disableFlip: true, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(h * 0.7) }) },
+  s.start({ facingMode: "environment" },
+    { fps: 15, disableFlip: true, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(h * 0.7) }),
+      videoConstraints: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } },
     texto => aplicarLectura(destinoId, texto), () => {})
     .catch(err => {
       // la cámara en directo falló (pasa en algunos iPhone): se ofrece hacer una foto del código
