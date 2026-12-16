@@ -82,6 +82,17 @@
     </div>
 
     <h2 style="margin-top:32px;">Seriales de esta OT</h2>
+    <div class="materiales-controles" style="flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+      <input type="text" id="sf-texto" placeholder="Buscar serial…" style="min-width:180px;">
+      <select id="sf-tipo"><option value="">Todos los tipos</option></select>
+      <select id="sf-estado"><option value="">Todos los estados</option></select>
+      <label style="display:flex;gap:4px;align-items:center;font-size:.85rem;">Sacado desde <input type="date" id="sf-desde"></label>
+      <label style="display:flex;gap:4px;align-items:center;font-size:.85rem;">hasta <input type="date" id="sf-hasta"></label>
+      <label style="display:flex;gap:4px;align-items:center;font-size:.85rem;"><input type="checkbox" id="sf-pend"> Solo sin usar (sacados del almacén)</label>
+      <select id="sf-orden"><option value="recientes">Más recientes primero</option><option value="antiguos">Más antiguos primero</option><option value="serial">Por serial</option><option value="tipo">Por tipo</option></select>
+      <button type="button" id="sf-limpiar" class="btn-secundario btn-compacto">Limpiar filtros</button>
+      <span id="sf-contador" class="ot-meta"></span>
+    </div>
     <table class="tabla-revision">
       <thead><tr><th>Tipo</th><th>Serial</th><th>Estado</th><th>Sacado</th><th></th></tr></thead>
       <tbody id="seriales-tbody"><tr><td colspan="5">Carga una OT arriba.</td></tr></tbody>

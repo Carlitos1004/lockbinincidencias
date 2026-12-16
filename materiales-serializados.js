@@ -72,7 +72,34 @@ async function cargarTabla() {
     return;
   }
 
-  tbody.innerHTML = data.map(s => `
+  // ----- Filtros (se aplican a la lista; las baterías pendientes de clasificar no se filtran) -----
+  const fTxt = (document.getElementById("sf-texto").value || "").trim().toUpperCase();
+  const llenar = (id, valores, vacio) => {
+    const sel = document.getElementById(id), previo = sel.value;
+    sel.innerHTML = `<option value="">${vacio}</option>` + [...new Set(valores.filter(Boolean))].sort().map(v => `<option value="${v.replace(/"/g, "&quot;")}">${v}</option>`).join("");
+    if ([...sel.options].some(o => o.value === previo)) sel.value = previo;
+  };
+  llenar("sf-tipo", data.map(s => s.tipo_componente), "Todos los tipos");
+  llenar("sf-estado", data.map(s => s.estado), "Todos los estados");
+  const fTipo = document.getElementById("sf-tipo").value, fEst = document.getElementById("sf-estado").value;
+  const fDesde = document.getElementById("sf-desde").value, fHasta = document.getElementById("sf-hasta").value;
+  const fPend = document.getElementById("sf-pend").checked, orden = document.getElementById("sf-orden").value;
+  const dia = v => String(v || "").slice(0, 10);
+  const vista = data.filter(s => (!fTxt || String(s.serial || "").toUpperCase().includes(fTxt))
+    && (!fTipo || s.tipo_componente === fTipo) && (!fEst || s.estado === fEst)
+    && (!fDesde || dia(s.fecha_sacado) >= fDesde) && (!fHasta || dia(s.fecha_sacado) <= fHasta)
+    && (!fPend || s.estado === "Sacado del almacén")).sort((a, b) =>
+      orden === "serial" ? String(a.serial).localeCompare(String(b.serial)) :
+      orden === "tipo" ? String(a.tipo_componente).localeCompare(String(b.tipo_componente)) || String(a.serial).localeCompare(String(b.serial)) :
+      orden === "antiguos" ? String(a.fecha_sacado).localeCompare(String(b.fecha_sacado)) : String(b.fecha_sacado).localeCompare(String(a.fecha_sacado)));
+  document.getElementById("sf-contador").textContent = vista.length === data.length ? `${data.length} seriales` : `${vista.length} de ${data.length} seriales`;
+  if (!vista.length) {
+    tbody.innerHTML = `<tr><td colspan="5">Ningún serial coincide con los filtros.</td></tr>`;
+    renderPendientesBateria(data.filter(s => s.tipo_componente.includes("(pendiente subtipo)")));
+    return;
+  }
+
+  tbody.innerHTML = vista.map(s => `
     <tr class="${s.estado === "Sacado del almacén" ? "fila-alerta" : ""}">
       <td>${s.tipo_componente}</td>
       <td class="celda-mono">${s.serial}</td>
@@ -560,3 +587,16 @@ async function anotarVidaDevuelto(mc, idOt, nota) {
   if (eq?.imei) await supabaseClient.rpc("recalcular_registro_maestro", { p_imei: eq.imei });
   return "\n📒 Anotado en la Vida: Desvinculación y nueva Vinculación.";
 }
+
+
+// Los filtros vuelven a pintar la lista de la OT cargada
+["sf-texto", "sf-tipo", "sf-estado", "sf-desde", "sf-hasta", "sf-pend", "sf-orden"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(el.tagName === "INPUT" && el.type === "text" ? "input" : "change", () => { if (typeof otActual !== "undefined" && otActual) cargarTabla(); });
+});
+const sfLimpiar = document.getElementById("sf-limpiar");
+if (sfLimpiar) sfLimpiar.addEventListener("click", () => {
+  ["sf-texto", "sf-tipo", "sf-estado", "sf-desde", "sf-hasta"].forEach(id => { document.getElementById(id).value = ""; });
+  document.getElementById("sf-pend").checked = false; document.getElementById("sf-orden").value = "recientes";
+  if (typeof otActual !== "undefined" && otActual) cargarTabla();
+});
