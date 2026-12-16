@@ -5,6 +5,8 @@
 // =========================================================================
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const etiq = e => e === "Abierta" ? "Abierta" : "Cerrada";   // Enviada / Revisada se muestran como «Cerrada»
+const claseEst = e => e === "Abierta" ? "Abierta" : "Revisada";
 const codigo = n => "MON-" + String(n).padStart(3, "0");
 const fmtFecha = f => f ? new Date(String(f).slice(0, 10) + "T00:00:00").toLocaleDateString("es-ES") : "—";
 const norm = t => String(t || "").trim().toUpperCase().replace(/\s+/g, "");
@@ -32,12 +34,12 @@ async function cargar() {
 
 function pintarLista() {
   const fe = $("f-estado").value, fc = $("f-cliente").value;
-  const v = ordenes.filter(o => (!fe || o.estado === fe) && (!fc || o.cliente === fc));
+  const v = ordenes.filter(o => (!fe || (fe === "Abierta" ? o.estado === "Abierta" : o.estado !== "Abierta")) && (!fc || o.cliente === fc));
   $("om-tbody").innerHTML = v.map(o => {
     const c = cuentas[o.id] || { n: 0, ap: 0 };
     return `<tr><td><strong>${codigo(o.numero)}</strong></td><td>${esc(o.cliente)}</td><td>${fmtFecha(o.fecha)}</td>
       <td>${esc(o.montador_nombre || "Sin asignar")}</td><td>${c.n}${c.ap ? ` <small>(${c.ap} aplicadas)</small>` : ""}</td>
-      <td><span class="om-chip om-${o.estado}">${o.estado}</span></td><td><button type="button" class="om-ver" data-id="${o.id}">Abrir</button></td></tr>`;
+      <td><span class="om-chip om-${claseEst(o.estado)}">${etiq(o.estado)}</span></td><td><button type="button" class="om-ver" data-id="${o.id}">Abrir</button></td></tr>`;
   }).join("") || `<tr><td colspan="7">No hay órdenes con esos filtros.</td></tr>`;
   $("om-tbody").querySelectorAll(".om-ver").forEach(b => b.onclick = () => abrir(b.dataset.id));
 }
@@ -86,7 +88,7 @@ async function calcularEfectos() {
 function pintarDetalle() {
   const o = ordenAbierta, det = $("om-detalle");
   const pendientes = lineas.filter(l => !l.aplicada_en);
-  det.innerHTML = `<h3 style="margin-top:0;">${codigo(o.numero)} · ${esc(o.cliente)} <span class="om-chip om-${o.estado}">${o.estado}</span></h3>
+  det.innerHTML = `<h3 style="margin-top:0;">${codigo(o.numero)} · ${esc(o.cliente)} <span class="om-chip om-${claseEst(o.estado)}">${etiq(o.estado)}</span></h3>
     <div class="om-info">${fmtFecha(o.fecha)} · ${esc(o.montador_nombre || "sin asignar")}${o.comentario ? `<br>💬 ${esc(o.comentario)}` : ""}</div>
     <table class="tabla-revision" style="margin-top:12px;"><thead><tr><th><input type="checkbox" id="d-todas" title="Marcar las sin avisos"></th><th>MC</th><th>Nº contenedor</th><th>Lo que anotó</th><th>Efecto al aplicar</th></tr></thead>
     <tbody>${lineas.map(l => {
@@ -101,7 +103,7 @@ function pintarDetalle() {
     <div class="om-acciones">
       <button type="button" class="om-btn" id="d-aplicar" ${pendientes.length ? "" : "disabled"}>✅ Aplicar las marcadas</button>
       <button type="button" class="om-btn sec" id="d-reabrir" ${o.estado === "Abierta" ? "disabled" : ""}>↩ Reabrir (el montador puede seguir añadiendo)</button>
-      <button type="button" class="om-btn sec" id="d-revisada" ${o.estado === "Revisada" ? "disabled" : ""}>🔒 Cerrar la orden (revisada)</button>
+      <button type="button" class="om-btn sec" id="d-revisada" ${o.estado === "Revisada" ? "disabled" : ""}>🔒 Cerrar la orden</button>
       <button type="button" class="om-btn peligro" id="d-borrar">🗑 Borrar orden</button>
       <button type="button" class="om-btn sec" id="d-cerrar">Cerrar</button>
     </div>`;
@@ -150,7 +152,7 @@ async function cambiarEstado(estado, silencioso) {
   if (error) { msg("No se pudo cambiar el estado: " + error.message); return; }
   ordenAbierta.estado = estado;
   await cargar(); pintarDetalle();
-  if (!silencioso) msg(`Orden ${estado === "Abierta" ? "reabierta" : "cerrada (revisada)"}.`, true);
+  if (!silencioso) msg(`Orden ${estado === "Abierta" ? "reabierta" : "cerrada"}.`, true);
 }
 
 async function borrar() {

@@ -4,6 +4,8 @@
 // =========================================================================
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const etiq = e => e === "Abierta" ? "Abierta" : "Cerrada";   // Enviada / Revisada se muestran como «Cerrada»
+const claseEst = e => e === "Abierta" ? "Abierta" : "Revisada";
 const codigo = n => "MON-" + String(n).padStart(3, "0");
 const fmtFecha = f => f ? new Date(f + (String(f).length <= 10 ? "T00:00:00" : "")).toLocaleDateString("es-ES") : "";
 const fmtHora = f => new Date(f).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
@@ -31,7 +33,7 @@ async function cargarOrdenes() {
   const { data: ls } = await supabaseClient.from("montaje_lineas").select("orden_id").in("orden_id", mias.map(o => o.id));
   const n = {}; (ls || []).forEach(l => { n[l.orden_id] = (n[l.orden_id] || 0) + 1; });
   const tarjeta = (o, extra) => `<button type="button" class="mo-orden" data-id="${o.id}">
-      <strong>${codigo(o.numero)}</strong> · ${esc(o.cliente)} <span class="mo-chip mo-${o.estado}">${o.estado}</span>
+      <strong>${codigo(o.numero)}</strong> · ${esc(o.cliente)} <span class="mo-chip mo-${claseEst(o.estado)}">${etiq(o.estado)}</span>
       <small>${fmtFecha(o.fecha)}${extra}</small></button>`;
   cont.innerHTML = mias.length ? mias.map(o => tarjeta(o, ` · ${n[o.id] || 0} equipos`)).join("") : `<p class="mo-vacio">No tienes órdenes asignadas.</p>`;
   $("h-libres").hidden = !libres.length;
@@ -60,7 +62,7 @@ async function abrirOrden(id) {
 function pintarOrden() {
   const o = ordenActual, mia = o.asignado_a === yo.id, abierta = o.estado === "Abierta" && mia;
   $("o-tomar").hidden = !(o.estado === "Abierta" && !o.asignado_a);
-  $("o-titulo").innerHTML = `${codigo(o.numero)} · ${esc(o.cliente)} <span class="mo-chip mo-${o.estado}">${o.estado}</span>`;
+  $("o-titulo").innerHTML = `${codigo(o.numero)} · ${esc(o.cliente)} <span class="mo-chip mo-${claseEst(o.estado)}">${etiq(o.estado)}</span> <span class="mo-chip" id="o-contador" style="background:#eef1ee;color:#333;"></span>`;
   $("o-sub").textContent = `${fmtFecha(o.fecha)}${o.montador_nombre ? " · " + o.montador_nombre : ""}`;
   $("o-com-ver").textContent = o.comentario ? "💬 " + o.comentario : "";
   $("caja-anotar").hidden = !abierta;
@@ -78,6 +80,7 @@ async function cargarLineas() {
 function pintarLineas() {
   const abierta = ordenActual.estado === "Abierta";
   $("l-cuenta").textContent = lineas.length;
+  if ($("o-contador")) $("o-contador").textContent = `${lineas.length} equipo${lineas.length === 1 ? "" : "s"}`;
   $("l-lista").innerHTML = lineas.length ? lineas.map(l => `<div class="mo-linea">
       <div><strong>${esc(l.m_control)}</strong> → Contenedor <strong>${esc(l.numero_contenedor)}</strong>
         <small style="color:#777;"> ${fmtHora(l.creado_en)}${l.nota ? " · " + esc(l.nota) : ""}</small>
@@ -139,21 +142,46 @@ $("l-mc").addEventListener("blur", () => { if ($("l-mc").value) $("l-mc").value 
 // ---------------- Cámara (QR / códigos de barras) ----------------
 function detenerScanner() {
   if (scanner) { const s = scanner; scanner = null; s.stop().then(() => s.clear()).catch(() => {}); }
-  $("qr-zona").hidden = true;
+  $("qr-zona").hidden = true; $("qr-aviso").textContent = "";
+}
+function aplicarLectura(destinoId, texto) {
+  const el = $(destinoId);
+  el.value = destinoId === "l-mc" ? limpiarMc(texto) : limpiarNum(texto);
+  origenEscaneo = "escaneo";
+  detenerScanner();
+  if (destinoId === "l-mc") $("l-num").focus(); else $("l-nota").focus();
 }
 function escanear(destinoId) {
   if (typeof Html5Qrcode === "undefined") { alert("No se cargó el lector de la cámara. Escribe el dato a mano."); return; }
   detenerScanner();
   $("qr-zona").hidden = false; $("qr-lector").innerHTML = "";
   $("qr-zona").scrollIntoView({ behavior: "smooth", block: "center" });
-  scanner = new Html5Qrcode("qr-lector");
-  scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, texto => {
-    const el = $(destinoId);
-    el.value = destinoId === "l-mc" ? limpiarMc(texto) : limpiarNum(texto);
-    origenEscaneo = "escaneo";
-    detenerScanner();
-    if (destinoId === "l-mc") $("l-num").focus(); else $("l-nota").focus();
-  }, () => {}).catch(err => { detenerScanner(); alert("No se pudo usar la cámara (revisa el permiso del navegador). Puedes escribir el dato a mano.\n\n" + err); });
+  // Solo los formatos que usamos (mucho más rápido que probarlos todos), y se analiza casi todo el encuadre
+  const F = typeof Html5QrcodeSupportedFormats !== "undefined" ? Html5QrcodeSupportedFormats : null;
+  scanner = new Html5Qrcode("qr-lector", F ? { formatsToSupport: [F.QR_CODE, F.CODE_128, F.CODE_39, F.DATA_MATRIX, F.EAN_13], useBarCodeDetectorIfSupported: true, verbose: false } : { verbose: false });
+  destinoFoto = destinoId;
+  const s = scanner;
+  s.start({ facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+    { fps: 15, disableFlip: true, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(h * 0.7) }) },
+    texto => aplicarLectura(destinoId, texto), () => {})
+    .catch(err => {
+      // la cámara en directo falló (pasa en algunos iPhone): se ofrece hacer una foto del código
+      scanner = null; $("qr-lector").innerHTML = "";
+      $("qr-aviso").textContent = "No se pudo abrir la cámara en directo (" + (err && err.message ? err.message : err) + "). Pulsa «Hacer foto del código» o escríbelo a mano.";
+    });
 }
+// Alternativa que funciona en cualquier móvil: foto con la cámara nativa y se lee el código de la imagen
+let destinoFoto = "l-mc";
+$("qr-foto").onclick = () => { $("qr-file").value = ""; $("qr-file").click(); };
+$("qr-file").addEventListener("change", async ev => {
+  const f = ev.target.files && ev.target.files[0]; if (!f) return;
+  $("qr-aviso").textContent = "Leyendo la foto…";
+  try {
+    const lector = new Html5Qrcode("qr-lector");
+    const texto = await lector.scanFile(f, false);
+    try { lector.clear(); } catch (e) {}
+    aplicarLectura(destinoFoto, texto);
+  } catch (e) { $("qr-aviso").textContent = "No se encontró ningún código en la foto. Acércate, enfoca bien el código y repite, o escribe el MC a mano."; }
+});
 $("cam-mc").onclick = () => escanear("l-mc");
 $("qr-cancelar").onclick = detenerScanner;
