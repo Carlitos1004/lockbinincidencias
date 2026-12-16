@@ -156,14 +156,17 @@ function escanear(destinoId) {
   detenerScanner();
   $("qr-zona").hidden = false; $("qr-lector").innerHTML = "";
   $("qr-zona").scrollIntoView({ behavior: "smooth", block: "center" });
-  // Solo QR (el formato de las etiquetas de los MC): mucho más rápido que probar todos los formatos, y se analiza casi todo el encuadre
+  // Android y el resto: configuración de siempre. iPhone/iPad: ajustada (solo QR, más resolución, más encuadre).
+  const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const F = typeof Html5QrcodeSupportedFormats !== "undefined" ? Html5QrcodeSupportedFormats : null;
-  scanner = new Html5Qrcode("qr-lector", F ? { formatsToSupport: [F.QR_CODE], useBarCodeDetectorIfSupported: true, verbose: false } : { verbose: false });
+  scanner = (esIOS && F) ? new Html5Qrcode("qr-lector", { formatsToSupport: [F.QR_CODE], verbose: false }) : new Html5Qrcode("qr-lector");
   destinoFoto = destinoId;
   const s = scanner;
-  s.start({ facingMode: "environment" },
-    { fps: 15, disableFlip: true, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(h * 0.7) }),
-      videoConstraints: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } },
+  const opciones = esIOS
+    ? { fps: 15, disableFlip: true, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(h * 0.7) }),
+        videoConstraints: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } }
+    : { fps: 10, qrbox: 240 };
+  s.start({ facingMode: "environment" }, opciones,
     texto => aplicarLectura(destinoId, texto), () => {})
     .catch(err => {
       // la cámara en directo falló (pasa en algunos iPhone): se ofrece hacer una foto del código
