@@ -140,7 +140,11 @@ $("l-anadir").onclick = anadirLinea;
 $("l-mc").addEventListener("blur", () => { if ($("l-mc").value) $("l-mc").value = limpiarMc($("l-mc").value); });
 
 // ---------------- Cámara (QR / códigos de barras) ----------------
+let qrs = null;   // lector qr-scanner (iPhone/iPad)
+const ES_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function detenerScanner() {
+  if (qrs) { try { qrs.stop(); qrs.destroy(); } catch (e) {} qrs = null; }
+  $("qr-video").hidden = true;
   if (scanner) { const s = scanner; scanner = null; s.stop().then(() => s.clear()).catch(() => {}); }
   $("qr-zona").hidden = true; $("qr-aviso").textContent = "";
 }
@@ -151,7 +155,21 @@ function aplicarLectura(destinoId, texto) {
   detenerScanner();
   if (destinoId === "l-mc") $("l-num").focus(); else $("l-nota").focus();
 }
+function escanearIOS(destinoId) {
+  detenerScanner();
+  $("qr-zona").hidden = false; $("qr-lector").innerHTML = ""; $("qr-aviso").textContent = "";
+  $("qr-zona").scrollIntoView({ behavior: "smooth", block: "center" });
+  const video = $("qr-video"); video.hidden = false;
+  qrs = new QrScanner(video, r => aplicarLectura(destinoId, r.data || r), {
+    preferredCamera: "environment", maxScansPerSecond: 25, returnDetailedScanResult: true, highlightScanRegion: true, highlightCodeOutline: true
+  });
+  qrs.start().catch(err => {
+    video.hidden = true; try { qrs.destroy(); } catch (e) {} qrs = null;
+    $("qr-aviso").textContent = "No se pudo abrir la cámara (" + (err && err.message ? err.message : err) + "). Escribe el MC a mano.";
+  });
+}
 function escanear(destinoId) {
+  if (ES_IOS && typeof QrScanner !== "undefined") { escanearIOS(destinoId); return; }
   if (typeof Html5Qrcode === "undefined") { alert("No se cargó el lector de la cámara. Escribe el dato a mano."); return; }
   detenerScanner();
   $("qr-zona").hidden = false; $("qr-lector").innerHTML = "";

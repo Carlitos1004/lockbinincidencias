@@ -79,6 +79,7 @@
         <label>Nº de contenedor<input type="text" id="l-num" placeholder="Ej: 914/2024" autocapitalize="characters" autocomplete="off"></label>
         <div id="qr-zona" hidden>
           <div id="qr-lector"></div>
+          <video id="qr-video" playsinline muted hidden style="width:100%;border-radius:12px;background:#000;"></video>
           <p id="qr-aviso" class="mo-msg err"></p>
           <button type="button" class="mo-btn sec" id="qr-cancelar">Cerrar cámara</button>
         </div>
@@ -100,6 +101,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qr-scanner@1.4.2/qr-scanner.umd.min.js"></script>
 <script src="config.js"></script>
 <script>const ROLES_PERMITIDOS = ["montador", "manager"];</script>
 <script src="sesion-multi.js"></script>
