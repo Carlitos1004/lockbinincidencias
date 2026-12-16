@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LockBin — Órdenes de montaje</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/favicon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .om-caja { background:#fff; border:1px solid #dde3de; border-radius:14px; padding:16px 18px; margin:14px 0; }
+  .om-filtros { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0; }
+  .om-chip { display:inline-block; padding:2px 10px; border-radius:20px; font-size:.78rem; font-weight:700; }
+  .om-Abierta { background:#fff1d6; color:#8a5a00; } .om-Enviada { background:#dfeefc; color:#1f4e8c; } .om-Revisada { background:#dff3e4; color:#2e7d32; }
+  .om-ok { color:#2e7d32; } .om-av { color:#b3372b; font-weight:600; } .om-info { color:#666; }
+  .om-acciones { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .om-btn { border:none; background:#6aa326; color:#fff; border-radius:8px; padding:9px 16px; font-weight:700; cursor:pointer; }
+  .om-btn.sec { background:#e3e8e4; color:#333; } .om-btn.peligro { background:#fff5f4; color:#b3372b; border:1.5px solid #e0b4ae; }
+  .om-btn:disabled { background:#b8c9a6; }
+  .om-ver { border:1.5px solid #bcd0c2; background:#f1f7f2; color:#2e5d3a; border-radius:8px; padding:5px 12px; font-weight:600; cursor:pointer; }
+  #om-msg { font-weight:600; margin:8px 0; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+
+<div class="panel-header">
+  <div class="panel-header-marca">
+    <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="panel-logo-fv">
+    <h1>Órdenes de montaje</h1>
+  </div>
+  <button id="logout-btn">Cerrar sesión</button>
+</div>
+
+<div class="panel-body panel-body-ancho">
+  <a href="operacion-diaria.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver a Operación Diaria</a>
+  <p style="margin-top:16px;">Lo que anotan los montadores en la calle. Al <strong>aplicar</strong> una línea, el número queda como número del contenedor del MC (en Contenedores) y se anota en la Vida del equipo.</p>
+
+  <button type="button" class="om-btn" id="nv-abrir">➕ Nueva orden de montaje</button>
+  <div class="om-caja" id="nv-form" hidden>
+    <h3 style="margin-top:0;">Nueva orden de montaje</h3>
+    <div class="om-filtros">
+      <label>Cliente <select id="nv-cliente"><option value="">Cargando…</option></select></label>
+      <label>Fecha <input type="date" id="nv-fecha"></label>
+      <label>Zona o ciudad <input type="text" id="nv-zona" placeholder="Ej: León, zona centro"></label>
+      <label>Asignar a <select id="nv-montador"><option value="">Sin asignar (la toma quien quiera)</option></select></label>
+    </div>
+    <label style="display:block;">Comentario <input type="text" id="nv-comentario" style="width:100%;max-width:700px;"></label>
+    <div class="om-acciones"><button type="button" class="om-btn" id="nv-crear">Crear orden</button><button type="button" class="om-btn sec" id="nv-cancelar">Cancelar</button></div>
+  </div>
+
+  <div class="om-filtros">
+    <select id="f-estado"><option value="">Todos los estados</option><option>Enviada</option><option>Abierta</option><option>Revisada</option></select>
+    <select id="f-cliente"><option value="">Todos los clientes</option></select>
+    <button type="button" id="f-refrescar" class="om-btn sec">↻ Actualizar</button>
+  </div>
+  <p id="om-msg"></p>
+
+  <table class="tabla-revision" id="om-tabla">
+    <thead><tr><th>Orden</th><th>Cliente</th><th>Fecha</th><th>Montador</th><th>Equipos</th><th>Estado</th><th></th></tr></thead>
+    <tbody id="om-tbody"><tr><td colspan="7">Cargando…</td></tr></tbody>
+  </table>
+
+  <div class="om-caja" id="om-detalle" hidden></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>const ROL_ESPERADO = "manager";</script>
+<script src="sesion.js"></script>
+<script src="contenedores-core.js"></script>
+<script src="ordenes-montaje.js"></script>
+</body>
+</html>

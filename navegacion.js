@@ -32,6 +32,11 @@
     "t": "Garantías",
     "d": "Consultar y editar"
   },
+  "ordenes-montaje.html": {
+    "i": "🏗️",
+    "t": "Órdenes de Montaje",
+    "d": "Revisar lo que anota el montador y aplicarlo a Contenedores"
+  },
   "ordenes-reposicion.html": {
     "i": "📦",
     "t": "Órdenes de Reposición",
@@ -190,7 +195,7 @@
     }).join("");
   }
 
-  const INICIO_POR_ROL = { manager: "admin.html", operario: "ruta.html", cliente: "cliente.html" };
+  const INICIO_POR_ROL = { manager: "admin.html", operario: "ruta.html", cliente: "cliente.html", montador: "montaje.html" };
 
   function paginaInicio() {
     const rol = (window.perfilActual && window.perfilActual.rol) || sessionStorage.getItem("lb_rol") || "manager";

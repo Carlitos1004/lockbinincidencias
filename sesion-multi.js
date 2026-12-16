@@ -10,7 +10,8 @@
 const PANEL_POR_ROL_MULTI = {
   manager: "admin.html",
   operario: "ruta.html",
-  cliente: "cliente.html"
+  cliente: "cliente.html",
+  montador: "montaje.html"
 };
 
 (async () => {

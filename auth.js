@@ -59,6 +59,8 @@ async function redirigirSegunRol(userId) {
     window.location.href = "ruta.html";
   } else if (perfil.rol === "cliente") {
     window.location.href = "cliente.html";
+  } else if (perfil.rol === "montador") {
+    window.location.href = "montaje.html";
   } else {
     mostrarError(t("login.err.rolDesc", { rol: perfil.rol }));
     loginBtn.disabled = false;
