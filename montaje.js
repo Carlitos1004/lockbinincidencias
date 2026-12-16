@@ -160,7 +160,6 @@ function escanear(destinoId) {
   const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const F = typeof Html5QrcodeSupportedFormats !== "undefined" ? Html5QrcodeSupportedFormats : null;
   scanner = (esIOS && F) ? new Html5Qrcode("qr-lector", { formatsToSupport: [F.QR_CODE], verbose: false }) : new Html5Qrcode("qr-lector");
-  destinoFoto = destinoId;
   const s = scanner;
   const opciones = esIOS
     ? { fps: 15, disableFlip: true, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(h * 0.7) }),
@@ -169,23 +168,10 @@ function escanear(destinoId) {
   s.start({ facingMode: "environment" }, opciones,
     texto => aplicarLectura(destinoId, texto), () => {})
     .catch(err => {
-      // la cámara en directo falló (pasa en algunos iPhone): se ofrece hacer una foto del código
+      // la cámara no se pudo abrir: se escribe a mano
       scanner = null; $("qr-lector").innerHTML = "";
-      $("qr-aviso").textContent = "No se pudo abrir la cámara en directo (" + (err && err.message ? err.message : err) + "). Pulsa «Hacer foto del código» o escríbelo a mano.";
+      $("qr-aviso").textContent = "No se pudo abrir la cámara (" + (err && err.message ? err.message : err) + "). Escribe el MC a mano.";
     });
 }
-// Alternativa que funciona en cualquier móvil: foto con la cámara nativa y se lee el código de la imagen
-let destinoFoto = "l-mc";
-$("qr-foto").onclick = () => { $("qr-file").value = ""; $("qr-file").click(); };
-$("qr-file").addEventListener("change", async ev => {
-  const f = ev.target.files && ev.target.files[0]; if (!f) return;
-  $("qr-aviso").textContent = "Leyendo la foto…";
-  try {
-    const lector = new Html5Qrcode("qr-lector");
-    const texto = await lector.scanFile(f, false);
-    try { lector.clear(); } catch (e) {}
-    aplicarLectura(destinoFoto, texto);
-  } catch (e) { $("qr-aviso").textContent = "No se encontró ningún código en la foto. Acércate, enfoca bien el código y repite, o escribe el MC a mano."; }
-});
 $("cam-mc").onclick = () => escanear("l-mc");
 $("qr-cancelar").onclick = detenerScanner;
