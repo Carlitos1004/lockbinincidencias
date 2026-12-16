@@ -140,11 +140,7 @@ $("l-anadir").onclick = anadirLinea;
 $("l-mc").addEventListener("blur", () => { if ($("l-mc").value) $("l-mc").value = limpiarMc($("l-mc").value); });
 
 // ---------------- Cámara (QR / códigos de barras) ----------------
-let qrs = null;   // lector qr-scanner (iPhone/iPad)
-const ES_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function detenerScanner() {
-  if (qrs) { try { qrs.stop(); qrs.destroy(); } catch (e) {} qrs = null; }
-  $("qr-video").hidden = true;
   if (scanner) { const s = scanner; scanner = null; s.stop().then(() => s.clear()).catch(() => {}); }
   $("qr-zona").hidden = true; $("qr-aviso").textContent = "";
 }
@@ -155,34 +151,14 @@ function aplicarLectura(destinoId, texto) {
   detenerScanner();
   if (destinoId === "l-mc") $("l-num").focus(); else $("l-nota").focus();
 }
-function escanearIOS(destinoId) {
-  detenerScanner();
-  $("qr-zona").hidden = false; $("qr-lector").innerHTML = ""; $("qr-aviso").textContent = "";
-  $("qr-zona").scrollIntoView({ behavior: "smooth", block: "center" });
-  const video = $("qr-video"); video.hidden = false;
-  qrs = new QrScanner(video, r => aplicarLectura(destinoId, r.data || r), {
-    preferredCamera: "environment", maxScansPerSecond: 25, returnDetailedScanResult: true, highlightScanRegion: true, highlightCodeOutline: true
-  });
-  qrs.start().catch(err => {
-    video.hidden = true; try { qrs.destroy(); } catch (e) {} qrs = null;
-    $("qr-aviso").textContent = "No se pudo abrir la cámara (" + (err && err.message ? err.message : err) + "). Escribe el MC a mano.";
-  });
-}
 function escanear(destinoId) {
-  if (ES_IOS && typeof QrScanner !== "undefined") { escanearIOS(destinoId); return; }
   if (typeof Html5Qrcode === "undefined") { alert("No se cargó el lector de la cámara. Escribe el dato a mano."); return; }
   detenerScanner();
   $("qr-zona").hidden = false; $("qr-lector").innerHTML = "";
   $("qr-zona").scrollIntoView({ behavior: "smooth", block: "center" });
-  // Android y el resto: configuración de siempre. iPhone/iPad: ajustada (solo QR, más resolución, más encuadre).
-  const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const F = typeof Html5QrcodeSupportedFormats !== "undefined" ? Html5QrcodeSupportedFormats : null;
-  scanner = (esIOS && F) ? new Html5Qrcode("qr-lector", { formatsToSupport: [F.QR_CODE], verbose: false }) : new Html5Qrcode("qr-lector");
+  scanner = new Html5Qrcode("qr-lector");
   const s = scanner;
-  const opciones = esIOS
-    ? { fps: 15, disableFlip: true, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(h * 0.7) }),
-        videoConstraints: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } }
-    : { fps: 10, qrbox: 240 };
+  const opciones = { fps: 10, qrbox: 240 };
   s.start({ facingMode: "environment" }, opciones,
     texto => aplicarLectura(destinoId, texto), () => {})
     .catch(err => {
