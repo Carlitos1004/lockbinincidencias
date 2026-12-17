@@ -9,8 +9,7 @@
   const MOTIVOS = {
     garantia:   { txt: "🛡️ Garantía", fondo: "" },
     fuera:      { txt: "⚫ Fuera de plazo (> 24 m) · asumida", fondo: "#ececec" },
-    vandalismo: { txt: "🚨 Marcada vandalismo / sin garantía · sin presupuesto", fondo: "#fdeaea" },
-    sinserial:  { txt: "❓ Sin serial nuevo anotado", fondo: "#fffbe6" }
+    vandalismo: { txt: "🚨 Marcada vandalismo / sin garantía · sin presupuesto", fondo: "#fdeaea" }
   };
   let filasMg = [], vista = [], cargado = false, cargando = false, clienteSel = "";
 
@@ -39,7 +38,7 @@
     cargando = true;
     try {
       const comp = await traer("componentes_retirados",
-        "id, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, reparacion, vandalismo, garantia_cliente, excluir_materiales, repo_fecha_entrega",
+        "id, id_registro, estado, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, reparacion, vandalismo, garantia_cliente, excluir_materiales, repo_fecha_entrega",
         q => q.order("id"));
       let lineasPres = [], entregas = [], itemsEntrega = [], equipos = [];
       try { lineasPres = await traer("presupuesto_lineas", "componente_id, m_control, tipo_componente, alcance, id_ot"); } catch (e) {}
@@ -91,7 +90,9 @@
         const enRep = repDeOt[r.id_ot];
         return { fecha: enRep ? (r.repo_fecha_entrega || r.fecha) : r.fecha, tipo: r.tipo_componente || "—", cliente: r.cliente, mc: r.m_control, retirado: r.serial_retirado,
                  nuevo: enRep ? (r.repo_serial_nuevo || r.serial_nuevo) : r.serial_nuevo,
-                 motivo, idOt: r.id_ot, origen: enRep || "Calle", duracion: dias != null ? textoDuracion(dias) : "" };
+                 motivo, idOt: r.id_ot, origen: enRep || "Calle",
+                 deRuta: !enRep && !!r.id_registro && !/cliente|faltante|perdid/i.test(r.estado || ""),   // cambio marcado en Ruta (aunque no se escaneara el serial nuevo)
+                 duracion: dias != null ? textoDuracion(dias) : "" };
       }).filter(Boolean);
 
       // Piezas que no llegaron y se repusieron desde stock (orden de reposición de una OT)
@@ -144,7 +145,6 @@
     const enRangoTodas = base.filter(f => clienteSel ? claveCli(f) === clienteSel : (!cli || (f.cliente || "").toLowerCase().includes(cli)));
     // Solo cuenta como material usado lo que tiene serial nuevo; las filas sin serial se ven aparte (tarjeta "Sin serial nuevo")
     const enRango = enRangoTodas.filter(f => f.nuevo);
-    const sinSerial = enRangoTodas.filter(f => !f.nuevo);
     const cuenta = k => enRango.filter(f => f.motivo === k).length;
     const tarjeta = (n, txt, k) => `<div class="tarjeta-resumen" data-motivo="${k}" style="cursor:pointer;"><strong>${n}</strong><span>${txt}</span></div>`;
     $("mg-resumen").innerHTML =
@@ -152,7 +152,7 @@
       tarjeta(cuenta("garantia"), "🛡️ Dentro de plazo", "garantia") +
       tarjeta(cuenta("fuera"), "⚫ Fuera de plazo (asumidos)", "fuera") +
       tarjeta(cuenta("vandalismo"), "🚨 Marcados vandalismo", "vandalismo") +
-      tarjeta(sinSerial.length, "❓ Retirados sin serial nuevo (no cuentan)", "sinserial");
+      "";
     document.querySelectorAll("#mg-resumen [data-motivo]").forEach(t => t.addEventListener("click", () => {
       const sel = $("mg-motivo");
       sel.value = t.dataset.motivo === "todos" || sel.value === t.dataset.motivo ? "" : t.dataset.motivo;
@@ -165,13 +165,13 @@
     $("mg-der").innerHTML = filasCli.length
       ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>Cliente <small>(pulsa para filtrar)</small></th><th>Usados</th></tr></thead><tbody>${filasCli.map(([k, n]) =>
           `<tr class="mg-cli-fila" data-cli="${esc(k)}" style="cursor:pointer;${k === clienteSel ? "background:#e3efd0;font-weight:600;" : ""}"><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
-    vista = (motivoSel === "sinserial" ? sinSerial : enRango.filter(f => !motivoSel || f.motivo === motivoSel)).sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
-    $("mg-contador").textContent = `${vista.length} de ${motivoSel === "sinserial" ? sinSerial.length : enRango.length} ${motivoSel === "sinserial" ? "retirados sin serial nuevo" : "materiales en el rango"}` + (clienteSel ? ` · cliente: ${clienteSel}` : "");
+    vista = enRango.filter(f => !motivoSel || f.motivo === motivoSel).sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
+    $("mg-contador").textContent = `${vista.length} de ${enRango.length} materiales en el rango` + (clienteSel ? ` · cliente: ${clienteSel}` : "");
     $("tbody-mg").innerHTML = vista.length ? vista.map(f => `
       <tr style="background:${MOTIVOS[f.motivo].fondo}">
         <td>${fmtFecha(f.fecha)}</td><td>${esc(f.tipo)}</td><td>${esc(f.cliente || "—")}</td>
         <td>${esc(f.mc || "—")}</td>
-        <td class="celda-mono"><strong>${esc(f.nuevo || "—")}</strong></td><td class="celda-mono">${esc(f.retirado || "—")}</td>
+        <td class="celda-mono"><strong>${esc(f.nuevo)}</strong></td><td class="celda-mono">${esc(f.retirado || "—")}</td>
         <td>${f.duracion || "—"}</td><td>${MOTIVOS[f.motivo].txt}</td>
         <td>${f.idOt ? `<a href="ot-detalle.html?ot=${esc(f.idOt)}">${esc(f.idOt)}</a>` : "—"}</td>
         <td>${esc(f.origen || "Calle")}</td>
