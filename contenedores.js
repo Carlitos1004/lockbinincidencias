@@ -62,19 +62,42 @@ async function cargarEquiposDeCliente(cli) {
 
 // Chips de clientes con contador (un contenedor con varios clientes cuenta en cada uno)
 function pintarChips(idsBase, g) {
-  const cont = document.getElementById("chips-clientes");
+  const sel = document.getElementById("sel-cliente");
   const actual = document.getElementById("filtro-cliente").value;
   const cuentas = {};
   idsBase.forEach(id => { new Set(clientesDe(g, id).map(c => c.toUpperCase())).forEach(c => { cuentas[c] = (cuentas[c] || 0) + 1; }); });
-  const chip = (val, txt, n) => `<button type="button" class="chip-cli${actual === val ? " activo" : ""}" data-cli="${esc(val)}">${esc(txt)}<small>${n}</small></button>`;
-  cont.innerHTML = chip("", "Todos", idsBase.length) + Object.keys(cuentas).sort((x, y) => x.localeCompare(y)).map(c => chip(c, c, cuentas[c])).join("");
-  cont.querySelectorAll(".chip-cli").forEach(b => b.addEventListener("click", () => {
-    document.getElementById("filtro-cliente").value = b.dataset.cli;
-    modoCont = "cambios";
-    pagina = 1;
-    pintarLista();
-  }));
+  sel.innerHTML = `<option value="">Todos los clientes (${idsBase.length})</option>` +
+    Object.keys(cuentas).sort((x, y) => x.localeCompare(y)).map(c => `<option value="${esc(c)}">${esc(c)} (${cuentas[c]})</option>`).join("");
+  sel.value = Object.prototype.hasOwnProperty.call(cuentas, actual) ? actual : "";
 }
+document.getElementById("sel-cliente").addEventListener("change", e => {
+  document.getElementById("filtro-cliente").value = e.target.value;
+  modoCont = "cambios"; pagina = 1; pintarLista();
+});
+
+// Filtro por tarjetas: "" (ninguno) | todos | conNumero | variosMC | mixtos | sinNumero
+let filtroTipo = "";
+const FILTROS_TIPO = {
+  todos: () => true,
+  conNumero: (id, g) => !!(datosCont[id] && datosCont[id].numero),
+  sinNumero: (id, g) => !(datosCont[id] && datosCont[id].numero),
+  variosMC: (id, g) => mcsDe(g, id).length > 1,
+  mixtos: (id, g) => distintosClientes(clientesDe(g, id))
+};
+function pintarTarjetas(ids, g) {
+  const n = k => ids.filter(id => FILTROS_TIPO[k](id, g)).length;
+  const T = [["todos", "Todos", ids.length], ["conNumero", "Con número", n("conNumero")], ["sinNumero", "Sin número", n("sinNumero")], ["variosMC", "Con varios MC", n("variosMC")], ["mixtos", "Clientes mezclados (revisar)", n("mixtos")]];
+  const cont = document.getElementById("tarjetas-cont");
+  cont.innerHTML = T.map(([k, txt, c]) => `<button type="button" class="tarjeta-filtro${filtroTipo === k ? " activo" : ""}${k === "mixtos" && c ? " aviso" : ""}" data-k="${k}"><strong>${c}</strong><span>${txt}</span></button>`).join("");
+  cont.querySelectorAll(".tarjeta-filtro").forEach(b => b.onclick = () => { filtroTipo = filtroTipo === b.dataset.k ? "" : b.dataset.k; pagina = 1; pintarLista(); });
+}
+
+// Pestañas
+document.querySelectorAll(".tab-cont").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tab-cont").forEach(x => x.classList.toggle("activo", x === b));
+  ["consulta", "prop", "pend"].forEach(t => { document.getElementById("tab-" + t).hidden = t !== b.dataset.tab; });
+}));
+function marcarContador(id, n) { const el = document.getElementById(id); if (!el) return; el.textContent = n ? n : "0"; el.classList.toggle("hay", n > 0); }
 
 function gruposPorId() {
   const g = {};
@@ -112,7 +135,6 @@ async function pintarLista(textoBusqueda) {
   let ids = Object.keys(g).filter(id => mcsDe(g, id).length > 1 || (datosCont[id] && datosCont[id].numero));
   if (q) ids = ids.filter(id => id.toUpperCase().includes(q) || String((datosCont[id] || {}).numero || "").toUpperCase() === q || mcsDe(g, id).some(m => m.toUpperCase().includes(q))
     || g[id].some(r => String(r.id_ot_entrada || "").toUpperCase().includes(q) || String(r.id_ot_salida || "").toUpperCase().includes(q)));
-  if (document.getElementById("solo-mixtos").checked) ids = ids.filter(id => distintosClientes(clientesDe(g, id)));
   pintarChips(ids, g);
   let cli = document.getElementById("filtro-cliente").value;
   if (cli && !ids.some(id => clientesDe(g, id).some(c => c.toUpperCase() === cli))) { cli = ""; document.getElementById("filtro-cliente").value = ""; pintarChips(ids, g); }
@@ -128,14 +150,20 @@ async function pintarLista(textoBusqueda) {
       ids = Object.keys(g).filter(id => clientesDe(g, id).some(c => c.toUpperCase() === cli));
       if (q) ids = ids.filter(id => id.toUpperCase().includes(q) || String((datosCont[id] || {}).numero || "").toUpperCase() === q || mcsDe(g, id).some(m => m.toUpperCase().includes(q))
         || g[id].some(r => String(r.id_ot_entrada || "").toUpperCase().includes(q) || String(r.id_ot_salida || "").toUpperCase().includes(q)));
-      if (document.getElementById("solo-mixtos").checked) ids = ids.filter(id => distintosClientes(clientesDe(g, id)));
     } else ids = ids.filter(id => clientesDe(g, id).some(c => c.toUpperCase() === cli));
   }
+  // tarjetas-resumen (cuentan lo que hay con la búsqueda y el cliente elegidos) y filtro de la tarjeta activa
+  pintarTarjetas(ids, g);
+  const hayFiltro = !!(q || cli || filtroTipo);
+  document.getElementById("zona-tabla").hidden = !hayFiltro;
+  document.getElementById("pista-cont").hidden = hayFiltro;
+  if (!hayFiltro) return;
+  if (filtroTipo) ids = ids.filter(id => FILTROS_TIPO[filtroTipo](id, g));
   ids.sort((a, b) => a.localeCompare(b));
   const pager = document.getElementById("pager-cont");
   if (!ids.length) {
     pager.innerHTML = "";
-    tbody.innerHTML = `<tr><td colspan="6">${q || cli || document.getElementById("solo-mixtos").checked ? "Ningún contenedor coincide." : "Todavía no hay contenedores con varios MC. Corre el SQL 97 o se irán creando al cambiar MC en Ruta."}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6">${q || cli || filtroTipo ? "Ningún contenedor coincide." : "Todavía no hay contenedores con varios MC. Corre el SQL 97 o se irán creando al cambiar MC en Ruta."}</td></tr>`;
     return;
   }
   const total = ids.length;
@@ -445,6 +473,7 @@ async function cargarPendientes() {
       });
     });
     document.getElementById("enlazar-todos").hidden = pendientes.filter(p => !p.sospechoso).length < 2;
+    marcarContador("tab-pend-n", pendientes.length);
     if (!pendientes.length) { tbody.innerHTML = `<tr><td colspan="6">No hay cambios de MC pendientes de registrar en contenedores. ✅</td></tr>`; return; }
     tbody.innerHTML = pendientes.map((p, i) => `<tr>
       <td>${fmtFecha(p.fecha)}</td><td><a href="ot-detalle.html?ot=${encodeURIComponent(p.id_ot)}">${esc(p.id_ot)}</a></td>
@@ -482,7 +511,11 @@ document.getElementById("filtro-cliente").addEventListener("change", () => pinta
 
 cargar();
 
-document.getElementById("solo-mixtos").addEventListener("change", () => { pagina = 1; pintarLista(); });
+document.getElementById("limpiar-btn").addEventListener("click", () => {
+  document.getElementById("buscar-cont").value = ""; document.getElementById("filtro-cliente").value = "";
+  document.getElementById("msg-lista").textContent = ""; document.getElementById("detalle-cont").hidden = true;
+  filtroTipo = ""; modoCont = "cambios"; pagina = 1; pintarLista("");
+});
 
 document.querySelectorAll("#modo-cont button").forEach(b => b.addEventListener("click", () => { modoCont = b.dataset.modo; pagina = 1; pintarLista(); }));
 
@@ -525,6 +558,7 @@ async function cargarPropuestas() {
   });
   // La misma propuesta repetida (mismo contenedor y número) solo se aplica una vez, pero todas se marcan resueltas
   document.getElementById("prop-contador").textContent = propuestas.length ? `(${propuestas.length} pendientes)` : "";
+  marcarContador("tab-prop-n", propuestas.length);
   document.getElementById("prop-aceptar-todos").hidden = propuestas.filter(p => !p.aviso || p.tipo === "igual").length < 2;
   if (!propuestas.length) { tbody.innerHTML = `<tr><td colspan="7">No hay números propuestos pendientes. ✅</td></tr>`; return; }
   tbody.innerHTML = propuestas.map((p, i) => `<tr>
