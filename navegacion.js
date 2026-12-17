@@ -112,6 +112,11 @@
     "t": "Historial de Componentes",
     "d": "Historia completa por serial: Lectores, Cierres, Baterías y Módulos"
   },
+  "baterias.html": {
+    "i": "🔋",
+    "t": "Baterías",
+    "d": "Control de baterías y vigilancia con alarma"
+  },
   "control-baterias.html": {
     "i": "🔋",
     "t": "Control de Baterías",

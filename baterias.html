@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LockBin — Baterías</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/favicon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="panel-header">
+  <div class="panel-header-marca">
+    <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="panel-logo-fv">
+    <h1>Baterías</h1>
+  </div>
+  <button id="logout-btn">Cerrar sesión</button>
+</div>
+
+<div class="panel-body">
+  <a href="operacion-diaria.html" class="btn-volver"><span class="btn-volver-flecha">←</span> Volver a Operación Diaria</a>
+
+  <div class="grid-tarjetas" style="margin-top:20px;">
+    <a class="tarjeta-nav" href="control-baterias.html">
+      <span class="tarjeta-nav-icono">📋</span>
+      <span class="tarjeta-nav-titulo">Control de baterías</span>
+      <span class="tarjeta-nav-desc">Activas y falladas, tiempo en uso, causa</span>
+    </a>
+    <a class="tarjeta-nav" href="vigilancia-baterias.html" id="tarjeta-vig">
+      <span class="tarjeta-nav-icono">🔋</span>
+      <span class="tarjeta-nav-titulo">Vigilancia de baterías</span>
+      <span class="tarjeta-nav-desc">Evolución diaria y alarma por caída</span>
+      <span id="vig-aviso" class="tarjeta-nav-desc" style="font-weight:700;"></span>
+    </a>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>const ROL_ESPERADO = "manager";</script>
+<script src="sesion.js"></script>
+<script>
+(async function () {
+  try {
+    const { data, error } = await supabaseClient.from("bateria_estado").select("estado").in("estado", ["alarma", "vigilar"]);
+    if (error) return;
+    const al = data.filter(x => x.estado === "alarma").length, vi = data.length - al;
+    const el = document.getElementById("vig-aviso");
+    if (al || vi) {
+      el.textContent = (al ? "🔴 " + al + " en alarma" : "") + (al && vi ? " · " : "") + (vi ? "🟠 " + vi + " a vigilar" : "");
+      el.style.color = al ? "#c0392b" : "#b9770e";
+      if (al) document.getElementById("tarjeta-vig").classList.add("tarjeta-alerta");
+    } else el.textContent = "🟢 Sin alarmas";
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
