@@ -42,7 +42,7 @@ async function cargar() {
 }
 
 let pagina = 1;
-const POR_PAGINA = 50;
+const POR_PAGINA = 100;
 let ultimaBusqueda = "";
 let modoCont = "cambios";      // "cambios" | "todos" (solo cuando hay un cliente elegido)
 const equiposDeCliente = {};   // CLIENTE -> [{m_control, cliente}]
@@ -552,9 +552,9 @@ async function cargarPropuestas() {
     else if (actual) { aviso = `⚠️ Ya tiene el Nº ${actual}: aceptar lo reemplazaría`; tipo = "difiere"; }
     else {
       const choque = Object.values(datosCont).find(d => d.contenedor_id !== cid && normNum(d.numero) === propuesto && clientesDe(g, d.contenedor_id).some(c => c.toUpperCase() === cli));
-      if (choque) { aviso = `⚠️ El Nº ${propuesto} ya lo tiene otro contenedor del mismo cliente (${choque.contenedor_id})`; tipo = "choque"; }
+      if (choque) { aviso = `⚠️ El Nº ${propuesto} ya lo tiene otro contenedor del mismo cliente (${choque.contenedor_id})`; tipo = "choque"; var otroId = choque.contenedor_id; }
     }
-    return { ...f, mc, cid, actual, propuesto, aviso, tipo };
+    return { ...f, mc, cid, actual, propuesto, aviso, tipo, otroId: tipo === "choque" ? otroId : "" };
   });
   // La misma propuesta repetida (mismo contenedor y número) solo se aplica una vez, pero todas se marcan resueltas
   document.getElementById("prop-contador").textContent = propuestas.length ? `(${propuestas.length} pendientes)` : "";
@@ -567,10 +567,16 @@ async function cargarPropuestas() {
     <td><strong>${esc(p.propuesto)}</strong></td>
     <td>${p.aviso ? `<span style="color:${p.tipo === "igual" ? "#2e7d32" : "#c0392b"};font-weight:600;">${esc(p.aviso)}</span>` : ""}</td>
     <td><div class="acciones-fila">
-      ${p.tipo === "choque" ? "" : `<button type="button" class="btn-primario btn-compacto btn-prop-aceptar" data-i="${i}">${p.tipo === "igual" ? "Marcar resuelta" : "Aceptar"}</button>`}
+      ${p.tipo === "choque" ? `<button type="button" class="btn-secundario btn-compacto btn-prop-ver" data-i="${i}">Ver ${esc(p.otroId)}</button>` : ""}
+      <button type="button" class="btn-primario btn-compacto btn-prop-aceptar" data-i="${i}">${p.tipo === "igual" ? "Marcar resuelta" : p.tipo === "choque" ? "Aceptar igualmente" : "Aceptar"}</button>
       <button type="button" class="btn-secundario btn-compacto btn-prop-descartar" data-i="${i}">Descartar</button>
     </div></td></tr>`).join("");
   tbody.querySelectorAll(".btn-prop-aceptar").forEach(b => b.addEventListener("click", () => resolverPropuesta(propuestas[parseInt(b.dataset.i, 10)], true)));
+  tbody.querySelectorAll(".btn-prop-ver").forEach(b => b.addEventListener("click", () => {
+    const p = propuestas[parseInt(b.dataset.i, 10)];
+    document.querySelector('.tab-cont[data-tab="consulta"]').click();
+    abrirContenedor(p.otroId);
+  }));
   tbody.querySelectorAll(".btn-prop-descartar").forEach(b => b.addEventListener("click", () => resolverPropuesta(propuestas[parseInt(b.dataset.i, 10)], false)));
 }
 
@@ -581,6 +587,7 @@ async function marcarPropuesta(id, estado) {
 }
 
 async function resolverPropuesta(p, aceptar, sinPreguntar) {
+  if (aceptar && p.tipo === "choque" && !sinPreguntar && !confirm(`El Nº ${p.propuesto} ya lo tiene el contenedor ${p.otroId} (mismo cliente).\nSi aceptas, ambos contenedores tendrán el mismo número (puede ser el mismo contenedor físico). ¿Aceptar igualmente?`)) return false;
   if (aceptar && p.tipo === "difiere" && !sinPreguntar && !confirm(`El contenedor ${p.cid} ya tiene el Nº ${p.actual}.\n¿Reemplazarlo por ${p.propuesto}?`)) return false;
   if (aceptar && p.tipo !== "igual") {
     const previo = datosCont[p.cid] || {};
