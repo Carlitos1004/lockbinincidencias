@@ -72,7 +72,7 @@
   </div>
 
   <div id="vista-mg-box" hidden>
-    <p style="margin:0 0 10px;">Histórico del <strong>material usado en los cambios en calle sin presupuesto</strong> (baterías, módulos, lectores, cierres…): cada fila es una pieza nueva que salió de aquí para sustituir a otra. Se considera entregada por garantía aunque la pieza retirada ya estuviera fuera de plazo: la empresa lo asume. Filtra por cliente y por la fecha del cambio. Lo que el cliente retiró por su cuenta no cuenta.</p>
+    <p style="margin:0 0 10px;">Histórico del <strong>material usado en los cambios en calle y en las órdenes de reposición (REP), sin presupuesto</strong> (baterías, módulos, lectores, cierres…): cada fila es una pieza nueva que salió de aquí para sustituir a otra. Se considera entregada por garantía aunque la pieza retirada ya estuviera fuera de plazo: la empresa lo asume. Filtra por cliente y por la fecha del cambio. Lo que el cliente retiró por su cuenta no cuenta.</p>
     <div class="materiales-controles">
       <label>Desde <input type="date" id="mg-desde"></label>
       <label>Hasta <input type="date" id="mg-hasta"></label>
@@ -86,6 +86,7 @@
       <select id="mg-tipo"></select>
       <input type="text" id="mg-cliente" placeholder="Cliente...">
       <select id="mg-motivo"></select>
+      <select id="mg-origen"><option value="">Calle y reposiciones</option><option value="calle">Solo cambios en calle</option><option value="rep">Solo órdenes de reposición</option></select>
       <button type="button" class="btn-sec" id="mg-copiar">📋 Copiar lista</button>
       <span id="mg-contador" style="align-self:center;font-size:.9rem;color:var(--gris-500);"></span>
     </div>
@@ -94,8 +95,8 @@
       <aside id="mg-izq"></aside>
       <div class="scroll-x-tabla">
         <table class="tabla-revision">
-          <thead><tr><th>Cambio</th><th>Tipo</th><th>Cliente</th><th>MC</th><th>Serial nuevo (material usado)</th><th>Serial retirado</th><th>Duración del retirado</th><th>Motivo</th><th>OT</th></tr></thead>
-          <tbody id="tbody-mg"><tr><td colspan="9">Cargando...</td></tr></tbody>
+          <thead><tr><th>Cambio</th><th>Tipo</th><th>Cliente</th><th>MC</th><th>Serial nuevo (material usado)</th><th>Serial retirado</th><th>Duración del retirado</th><th>Motivo</th><th>OT</th><th>Origen</th></tr></thead>
+          <tbody id="tbody-mg"><tr><td colspan="10">Cargando...</td></tr></tbody>
         </table>
       </div>
       <aside id="mg-der"></aside>

@@ -48,6 +48,15 @@
         itemsEntrega = await traer("entregas_cliente_items", "entrega_id, serial", q => q.eq("tipo", "Batería"));
       } catch (e) {}
       try { equipos = await traer("equipos", "m_control, fecha_instalacion"); } catch (e) {}
+      // Órdenes de reposición: el material que sale de ahí también corre como garantía (si no tiene presupuesto)
+      let ordenesRep = [], equiposRep = [], compsRep = [], faltantes = [];
+      try { ordenesRep = await traer("ordenes_reposicion", "id, numero, id_ot"); } catch (e) {}
+      try { equiposRep = await traer("equipos_reposicion", "id, mc, cliente, tipo_registro, estado, fecha_reposicion, orden_id"); } catch (e) {}
+      try { compsRep = await traer("reposicion_componentes", "reposicion_id, tipo_componente, serial_nuevo"); } catch (e) {}
+      try { faltantes = await traer("reposicion_faltantes", "id_ot, m_control, tipo_componente, decision, serial_nuevo, entregado, fecha_entrega"); } catch (e) {}
+      const codRep = n => "REP-" + String(n).padStart(3, "0");
+      const repDeOt = {}, ordenHistorica = new Set();
+      ordenesRep.forEach(o => { if (o.id_ot) repDeOt[o.id_ot] = codRep(o.numero); else ordenHistorica.add(o.id); });
 
       const fechaEntrega = Object.fromEntries(entregas.map(e => [e.id, e.fecha]));
       const entregaPorSerial = {};
@@ -67,7 +76,9 @@
       }
 
       // Solo cambios en calle reales: con OT, y sin los registros históricos de AMMI (importados o añadidos a mano), que no llevan OT ni material nuevo
-      filasMg = comp.filter(r => !r.excluir_materiales && r.id_ot && !/^Registro histórico/i.test(String(r.reparacion || ""))).map(r => {
+      const entregadoRep = r => !!(r.repo_serial_nuevo || r.repo_estado === "Entregado");
+      filasMg = comp.filter(r => !r.excluir_materiales && r.id_ot && !/^Registro histórico/i.test(String(r.reparacion || ""))
+        && (!repDeOt[r.id_ot] || entregadoRep(r))).map(r => {                    // en una orden de reposición solo cuenta lo ya entregado
         const pres = lineasPres.find(l => (l.componente_id != null && String(l.componente_id) === String(r.id)) ||
           (l.m_control === r.m_control && l.id_ot === r.id_ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo")));
         if (pres) return null;                                                     // con presupuesto: no es garantía
@@ -77,16 +88,35 @@
         let motivo = "garantia";
         if (r.vandalismo || r.garantia_cliente === "NO") motivo = "vandalismo";
         else if (dias != null && dias / DIAS_MES >= MESES_VIDA) motivo = "fuera";
-        return { fecha: r.fecha, tipo: r.tipo_componente || "—", cliente: r.cliente, mc: r.m_control, retirado: r.serial_retirado, nuevo: r.serial_nuevo,
-                 motivo, idOt: r.id_ot, duracion: dias != null ? textoDuracion(dias) : "" };
+        const enRep = repDeOt[r.id_ot];
+        return { fecha: enRep ? (r.repo_fecha_entrega || r.fecha) : r.fecha, tipo: r.tipo_componente || "—", cliente: r.cliente, mc: r.m_control, retirado: r.serial_retirado,
+                 nuevo: enRep ? (r.repo_serial_nuevo || r.serial_nuevo) : r.serial_nuevo,
+                 motivo, idOt: r.id_ot, origen: enRep || "Calle", duracion: dias != null ? textoDuracion(dias) : "" };
       }).filter(Boolean);
+
+      // Piezas que no llegaron y se repusieron desde stock (orden de reposición de una OT)
+      const clientePorOt = {}; comp.forEach(c => { if (c.id_ot && c.cliente) clientePorOt[c.id_ot] = c.cliente; });
+      const completoOt = (mc, ot) => lineasPres.some(l => l.m_control === mc && l.id_ot === ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo"));
+      faltantes.filter(f => /stock/i.test(f.decision || "") && (f.serial_nuevo || f.entregado) && !completoOt(f.m_control, f.id_ot)).forEach(f => {
+        filasMg.push({ fecha: f.fecha_entrega || "", tipo: f.tipo_componente || "—", cliente: clientePorOt[f.id_ot] || "", mc: f.m_control, retirado: "", nuevo: f.serial_nuevo || "",
+                       motivo: "garantia", idOt: f.id_ot, origen: repDeOt[f.id_ot] || "Reposición", duracion: "" });
+      });
+
+      // Reposición histórica (REP-001): piezas con serial nuevo asignado, salvo equipos que están en un presupuesto
+      const mcPresupuestado = new Set(lineasPres.filter(l => !l.id_ot || l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo").map(l => l.m_control));
+      equiposRep.filter(e => e.tipo_registro === "REPONER" && (!e.orden_id || ordenHistorica.has(e.orden_id)) && !mcPresupuestado.has(e.mc)).forEach(e => {
+        compsRep.filter(c => c.reposicion_id === e.id && c.serial_nuevo).forEach(c => {
+          filasMg.push({ fecha: e.fecha_reposicion || "", tipo: c.tipo_componente || "—", cliente: e.cliente, mc: e.mc, retirado: "", nuevo: c.serial_nuevo,
+                         motivo: "garantia", idOt: "", origen: "REP-001", duracion: "" });
+        });
+      });
 
       cargado = true;
       $("mg-tipo").innerHTML = '<option value="">Todos los tipos</option>' + [...new Set(filasMg.map(f => f.tipo))].sort().map(t => `<option>${esc(t)}</option>`).join("");
       $("mg-motivo").innerHTML = '<option value="">Todos los motivos</option>' + Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}">${v.txt}</option>`).join("");
       rango("anio");
     } catch (err) {
-      $("tbody-mg").innerHTML = `<tr><td colspan="9">Error: ${esc(err.message)}</td></tr>`;
+      $("tbody-mg").innerHTML = `<tr><td colspan="10">Error: ${esc(err.message)}</td></tr>`;
     }
     cargando = false;
   }
@@ -108,7 +138,9 @@
     const cli = $("mg-cliente").value.trim().toLowerCase();
     if (cli) clienteSel = "";
     const claveCli = f => (f.cliente || "—").trim().toUpperCase();
-    const base = filasMg.filter(f => { const d = String(f.fecha).slice(0, 10); return (!desde || d >= desde) && (!hasta || d <= hasta) && (!tipo || f.tipo === tipo); });
+    const origenSel = $("mg-origen").value;
+    const base = filasMg.filter(f => { const d = String(f.fecha).slice(0, 10); return (!desde || d >= desde) && (!hasta || d <= hasta) && (!tipo || f.tipo === tipo)
+      && (!origenSel || (origenSel === "calle" ? f.origen === "Calle" : f.origen !== "Calle")); });
     const enRango = base.filter(f => clienteSel ? claveCli(f) === clienteSel : (!cli || (f.cliente || "").toLowerCase().includes(cli)));
     const cuenta = k => enRango.filter(f => f.motivo === k).length;
     const tarjeta = (n, txt, k) => `<div class="tarjeta-resumen" data-motivo="${k}" style="cursor:pointer;"><strong>${n}</strong><span>${txt}</span></div>`;
@@ -130,7 +162,7 @@
     $("mg-der").innerHTML = filasCli.length
       ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>Cliente <small>(pulsa para filtrar)</small></th><th>Usados</th></tr></thead><tbody>${filasCli.map(([k, n]) =>
           `<tr class="mg-cli-fila" data-cli="${esc(k)}" style="cursor:pointer;${k === clienteSel ? "background:#e3efd0;font-weight:600;" : ""}"><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
-    vista = enRango.filter(f => !motivoSel || (motivoSel === "sinserial" ? !f.nuevo : f.motivo === motivoSel)).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+    vista = enRango.filter(f => !motivoSel || (motivoSel === "sinserial" ? !f.nuevo : f.motivo === motivoSel)).sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
     $("mg-contador").textContent = `${vista.length} de ${enRango.length} materiales en el rango` + (clienteSel ? ` · cliente: ${clienteSel}` : "");
     $("tbody-mg").innerHTML = vista.length ? vista.map(f => `
       <tr style="background:${MOTIVOS[f.motivo].fondo}">
@@ -139,10 +171,11 @@
         <td class="celda-mono"><strong>${esc(f.nuevo || "—")}</strong></td><td class="celda-mono">${esc(f.retirado || "—")}</td>
         <td>${f.duracion || "—"}</td><td>${MOTIVOS[f.motivo].txt}</td>
         <td>${f.idOt ? `<a href="ot-detalle.html?ot=${esc(f.idOt)}">${esc(f.idOt)}</a>` : "—"}</td>
-      </tr>`).join("") : `<tr><td colspan="9">Ninguna en este rango.</td></tr>`;
+        <td>${esc(f.origen || "Calle")}</td>
+      </tr>`).join("") : `<tr><td colspan="10">Ninguna en este rango.</td></tr>`;
   }
 
-  ["mg-desde", "mg-hasta", "mg-tipo", "mg-cliente", "mg-motivo"].forEach(id => $(id).addEventListener("input", render));
+  ["mg-desde", "mg-hasta", "mg-tipo", "mg-cliente", "mg-motivo", "mg-origen"].forEach(id => $(id).addEventListener("input", render));
   document.querySelectorAll("[data-mgrango]").forEach(b => b.addEventListener("click", () => rango(b.dataset.mgrango)));
   $("mg-der").addEventListener("click", ev => {
     const tr = ev.target.closest(".mg-cli-fila"); if (!tr) return;
@@ -151,8 +184,8 @@
     render();
   });
   $("mg-copiar").addEventListener("click", async e => {
-    const cab = ["Fecha cambio", "Tipo", "Cliente", "MC", "Serial nuevo (material usado)", "Serial retirado", "Duración", "Motivo", "OT"];
-    const txt = [cab, ...vista.map(f => [fmtFecha(f.fecha), f.tipo, f.cliente || "", f.mc || "", f.nuevo || "", f.retirado || "", f.duracion || "", MOTIVOS[f.motivo].txt, f.idOt || ""])].map(r => r.join("\t")).join("\n");
+    const cab = ["Fecha cambio", "Tipo", "Cliente", "MC", "Serial nuevo (material usado)", "Serial retirado", "Duración", "Motivo", "OT", "Origen"];
+    const txt = [cab, ...vista.map(f => [fmtFecha(f.fecha), f.tipo, f.cliente || "", f.mc || "", f.nuevo || "", f.retirado || "", f.duracion || "", MOTIVOS[f.motivo].txt, f.idOt || "", f.origen || "Calle"])].map(r => r.join("\t")).join("\n");
     try { await navigator.clipboard.writeText(txt); e.target.textContent = "✅ Copiado"; } catch { e.target.textContent = "No se pudo copiar"; }
     setTimeout(() => { e.target.textContent = "📋 Copiar lista"; }, 2000);
   });
