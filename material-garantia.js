@@ -76,7 +76,7 @@
 
       // Solo cambios en calle reales: con OT, y sin los registros históricos de AMMI (importados o añadidos a mano), que no llevan OT ni material nuevo
       const entregadoRep = r => !!(r.repo_serial_nuevo || r.repo_estado === "Entregado");
-      filasMg = comp.filter(r => !r.excluir_materiales && r.id_ot && !/^Registro histórico/i.test(String(r.reparacion || ""))
+      filasMg = comp.filter(r => (!r.excluir_materiales || entregadoRep(r)) && r.id_ot && !/^Registro histórico/i.test(String(r.reparacion || ""))
         && (!(repDeOt[r.orden_reposicion_ot || r.id_ot]) || entregadoRep(r))).map(r => {                    // en una orden de reposición solo cuenta lo ya entregado
         const pres = lineasPres.find(l => (l.componente_id != null && String(l.componente_id) === String(r.id)) ||
           (r.m_control && l.m_control === r.m_control && l.id_ot === r.id_ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo")));
