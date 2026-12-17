@@ -99,14 +99,16 @@ function pintarLineas() {
 $("btn-volver").onclick = e => { e.preventDefault(); detenerScanner(); $("vista-orden").hidden = true; $("vista-lista").hidden = false; ordenActual = null; cargarOrdenes(); };
 
 // ---------------- Anotar una línea ----------------
-const limpiarMc = t => { const m = String(t || "").toUpperCase().match(/MC\d{4,12}/); return m ? m[0] : String(t || "").toUpperCase().replace(/\s+/g, ""); };
+// Un MC es «MC» + exactamente 7 números (MC2500123)
+const MC_VALIDO = /^MC\d{7}$/;
+const limpiarMc = t => { const x = String(t || "").toUpperCase().replace(/\s+/g, ""); const m = x.match(/MC\d{7}(?!\d)/); return m ? m[0] : x; };
 const limpiarNum = t => String(t || "").trim().toUpperCase();
 
 async function anadirLinea() {
   if (!ordenActual || ordenActual.estado !== "Abierta") return;
   const mc = limpiarMc($("l-mc").value), num = limpiarNum($("l-num").value), nota = $("l-nota").value.trim();
   $("l-mc").value = mc;
-  if (!/^MC\d{4,12}$/.test(mc)) { msg("l-msg", "Escribe o escanea un MC válido (MC + números).", "err"); $("l-mc").focus(); return; }
+  if (!MC_VALIDO.test(mc)) { msg("l-msg", "El MC debe empezar por MC y llevar 7 números (ejemplo: MC2500123).", "err"); $("l-mc").focus(); return; }
   if (!num) { msg("l-msg", "Escribe el número del contenedor.", "err"); $("l-num").focus(); return; }
   const btn = $("l-anadir"); btn.disabled = true; msg("l-msg", "Comprobando…");
   try {
@@ -137,6 +139,11 @@ $("l-anadir").onclick = anadirLinea;
   e.preventDefault();
   if (id === "l-mc" && $("l-mc").value.trim() && !$("l-num").value.trim()) $("l-num").focus(); else anadirLinea();
 }));
+// mientras escribe: mayúsculas, sin espacios ni símbolos, y como máximo MC + 7 números
+$("l-mc").addEventListener("input", () => {
+  const v = $("l-mc").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  $("l-mc").value = v.length > 2 ? v.slice(0, 2) + v.slice(2).replace(/\D/g, "").slice(0, 7) : v.replace(/[^MC]/g, "");
+});
 $("l-mc").addEventListener("blur", () => { if ($("l-mc").value) $("l-mc").value = limpiarMc($("l-mc").value); });
 
 // ---------------- Cámara (QR / códigos de barras) ----------------
