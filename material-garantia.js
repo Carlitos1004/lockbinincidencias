@@ -141,7 +141,10 @@
     const origenSel = $("mg-origen").value;
     const base = filasMg.filter(f => { const d = String(f.fecha).slice(0, 10); return (!desde || d >= desde) && (!hasta || d <= hasta) && (!tipo || f.tipo === tipo)
       && (!origenSel || (origenSel === "calle" ? f.origen === "Calle" : f.origen !== "Calle")); });
-    const enRango = base.filter(f => clienteSel ? claveCli(f) === clienteSel : (!cli || (f.cliente || "").toLowerCase().includes(cli)));
+    const enRangoTodas = base.filter(f => clienteSel ? claveCli(f) === clienteSel : (!cli || (f.cliente || "").toLowerCase().includes(cli)));
+    // Solo cuenta como material usado lo que tiene serial nuevo; las filas sin serial se ven aparte (tarjeta "Sin serial nuevo")
+    const enRango = enRangoTodas.filter(f => f.nuevo);
+    const sinSerial = enRangoTodas.filter(f => !f.nuevo);
     const cuenta = k => enRango.filter(f => f.motivo === k).length;
     const tarjeta = (n, txt, k) => `<div class="tarjeta-resumen" data-motivo="${k}" style="cursor:pointer;"><strong>${n}</strong><span>${txt}</span></div>`;
     $("mg-resumen").innerHTML =
@@ -149,7 +152,7 @@
       tarjeta(cuenta("garantia"), "🛡️ Dentro de plazo", "garantia") +
       tarjeta(cuenta("fuera"), "⚫ Fuera de plazo (asumidos)", "fuera") +
       tarjeta(cuenta("vandalismo"), "🚨 Marcados vandalismo", "vandalismo") +
-      tarjeta(enRango.filter(f => !f.nuevo).length, "❓ Sin serial nuevo anotado", "sinserial");
+      tarjeta(sinSerial.length, "❓ Retirados sin serial nuevo (no cuentan)", "sinserial");
     document.querySelectorAll("#mg-resumen [data-motivo]").forEach(t => t.addEventListener("click", () => {
       const sel = $("mg-motivo");
       sel.value = t.dataset.motivo === "todos" || sel.value === t.dataset.motivo ? "" : t.dataset.motivo;
@@ -162,8 +165,8 @@
     $("mg-der").innerHTML = filasCli.length
       ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>Cliente <small>(pulsa para filtrar)</small></th><th>Usados</th></tr></thead><tbody>${filasCli.map(([k, n]) =>
           `<tr class="mg-cli-fila" data-cli="${esc(k)}" style="cursor:pointer;${k === clienteSel ? "background:#e3efd0;font-weight:600;" : ""}"><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
-    vista = enRango.filter(f => !motivoSel || (motivoSel === "sinserial" ? !f.nuevo : f.motivo === motivoSel)).sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
-    $("mg-contador").textContent = `${vista.length} de ${enRango.length} materiales en el rango` + (clienteSel ? ` · cliente: ${clienteSel}` : "");
+    vista = (motivoSel === "sinserial" ? sinSerial : enRango.filter(f => !motivoSel || f.motivo === motivoSel)).sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
+    $("mg-contador").textContent = `${vista.length} de ${motivoSel === "sinserial" ? sinSerial.length : enRango.length} ${motivoSel === "sinserial" ? "retirados sin serial nuevo" : "materiales en el rango"}` + (clienteSel ? ` · cliente: ${clienteSel}` : "");
     $("tbody-mg").innerHTML = vista.length ? vista.map(f => `
       <tr style="background:${MOTIVOS[f.motivo].fondo}">
         <td>${fmtFecha(f.fecha)}</td><td>${esc(f.tipo)}</td><td>${esc(f.cliente || "—")}</td>
