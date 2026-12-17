@@ -38,7 +38,7 @@
     cargando = true;
     try {
       const comp = await traer("componentes_retirados",
-        "id, id_registro, estado, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, reparacion, vandalismo, garantia_cliente, excluir_materiales, repo_fecha_entrega",
+        "id, id_registro, estado, orden_reposicion_ot, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, reparacion, vandalismo, garantia_cliente, excluir_materiales, repo_fecha_entrega",
         q => q.order("id"));
       let lineasPres = [], entregas = [], itemsEntrega = [], equipos = [];
       try { lineasPres = await traer("presupuesto_lineas", "componente_id, m_control, tipo_componente, alcance, id_ot"); } catch (e) {}
@@ -77,9 +77,9 @@
       // Solo cambios en calle reales: con OT, y sin los registros históricos de AMMI (importados o añadidos a mano), que no llevan OT ni material nuevo
       const entregadoRep = r => !!(r.repo_serial_nuevo || r.repo_estado === "Entregado");
       filasMg = comp.filter(r => !r.excluir_materiales && r.id_ot && !/^Registro histórico/i.test(String(r.reparacion || ""))
-        && (!repDeOt[r.id_ot] || entregadoRep(r))).map(r => {                    // en una orden de reposición solo cuenta lo ya entregado
+        && (!(repDeOt[r.orden_reposicion_ot || r.id_ot]) || entregadoRep(r))).map(r => {                    // en una orden de reposición solo cuenta lo ya entregado
         const pres = lineasPres.find(l => (l.componente_id != null && String(l.componente_id) === String(r.id)) ||
-          (l.m_control === r.m_control && l.id_ot === r.id_ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo")));
+          (r.m_control && l.m_control === r.m_control && l.id_ot === r.id_ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo")));
         if (pres) return null;                                                     // con presupuesto: no es garantía
         const esBat = /bater/i.test(r.tipo_componente || "");
         let dias = null;
@@ -87,7 +87,7 @@
         let motivo = "garantia";
         if (r.vandalismo || r.garantia_cliente === "NO") motivo = "vandalismo";
         else if (dias != null && dias / DIAS_MES >= MESES_VIDA) motivo = "fuera";
-        const enRep = repDeOt[r.id_ot];
+        const enRep = repDeOt[r.orden_reposicion_ot || r.id_ot] || (entregadoRep(r) ? "Reposición" : "");   // la pieza puede contarse en la orden de otra OT
         return { fecha: enRep ? (r.repo_fecha_entrega || r.fecha) : r.fecha, tipo: r.tipo_componente || "—", cliente: r.cliente, mc: r.m_control, retirado: r.serial_retirado,
                  nuevo: enRep ? (r.repo_serial_nuevo || r.serial_nuevo) : r.serial_nuevo,
                  motivo, idOt: r.id_ot, origen: enRep || "Calle",
