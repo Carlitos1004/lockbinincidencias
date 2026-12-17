@@ -38,7 +38,7 @@
     cargando = true;
     try {
       const comp = await traer("componentes_retirados",
-        "id, id_registro, estado, orden_reposicion_ot, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, reparacion, vandalismo, garantia_cliente, excluir_materiales, repo_estado, repo_serial_nuevo, repo_fecha_entrega",
+        "id, id_registro, estado, orden_reposicion_ot, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, reparacion, vandalismo, garantia_cliente, excluir_materiales, repo_bateria_tipo, repo_estado, repo_serial_nuevo, repo_fecha_entrega",
         q => q.order("id"));
       let lineasPres = [], entregas = [], itemsEntrega = [], equipos = [];
       try { lineasPres = await traer("presupuesto_lineas", "componente_id, m_control, tipo_componente, alcance, id_ot"); } catch (e) {}
@@ -46,7 +46,7 @@
         entregas = await traer("entregas_cliente", "id, fecha");
         itemsEntrega = await traer("entregas_cliente_items", "entrega_id, serial", q => q.eq("tipo", "Batería"));
       } catch (e) {}
-      try { equipos = await traer("equipos", "m_control, fecha_instalacion"); } catch (e) {}
+      try { equipos = await traer("equipos", "m_control, fecha_instalacion, serie_bateria, modelo_bateria"); } catch (e) {}
       // Órdenes de reposición: el material que sale de ahí también corre como garantía (si no tiene presupuesto)
       let ordenesRep = [], equiposRep = [], compsRep = [], faltantes = [];
       try { ordenesRep = await traer("ordenes_reposicion", "id, numero, id_ot"); } catch (e) {}
@@ -90,7 +90,7 @@
         if (r.vandalismo || r.garantia_cliente === "NO") motivo = "vandalismo";
         else if (dias != null && dias / DIAS_MES >= MESES_VIDA) motivo = "fuera";
         const enRep = repDeOt[r.orden_reposicion_ot || r.id_ot] || (entregadoRep(r) ? "Reposición" : "");   // la pieza puede contarse en la orden de otra OT
-        return { fecha: enRep ? (r.repo_fecha_entrega || r.fecha) : r.fecha, tipo: r.tipo_componente || "—", cliente: r.cliente, mc: r.m_control, retirado: r.serial_retirado,
+        return { fecha: enRep ? (r.repo_fecha_entrega || r.fecha) : r.fecha, tipo: (enRep && /^bater[ií]a$/i.test(r.tipo_componente || "") && r.repo_bateria_tipo) ? r.repo_bateria_tipo : (r.tipo_componente || "—"), cliente: r.cliente, mc: r.m_control, retirado: r.serial_retirado,
                  nuevo: enRep ? (r.repo_serial_nuevo || r.serial_nuevo) : r.serial_nuevo,
                  motivo, idOt: r.id_ot, origen: enRep || "Calle",
                  deRuta: !enRep && !!r.id_registro && !/cliente|faltante|perdid/i.test(r.estado || ""),   // cambio marcado en Ruta (aunque no se escaneara el serial nuevo)
@@ -114,6 +114,19 @@
         });
       });
 
+      // Baterías de reposiciones antiguas (hechas antes de separar el tipo): el tipo se deduce del serial entregado
+      let matSer = [];
+      try { matSer = await traer("materiales_serializados", "serial, tipo_componente"); } catch (e) {}
+      const tipoPorSerial = {};
+      matSer.forEach(m => { if (/bater/i.test(m.tipo_componente || "") && !/pendiente subtipo/i.test(m.tipo_componente)) tipoPorSerial[norm(m.serial)] = m.tipo_componente; });
+      equipos.forEach(e => {
+        const k = norm(e.serie_bateria), mod = String(e.modelo_bateria || "").toUpperCase();
+        if (!k || tipoPorSerial[k]) return;
+        if (mod.startsWith("BA01")) tipoPorSerial[k] = "Batería No Recargable";
+        else if (mod.startsWith("BA02")) tipoPorSerial[k] = "Batería Recargable";
+        else if (mod.startsWith("BA03")) tipoPorSerial[k] = "Batería PKCELL";
+      });
+      filasMg.forEach(f => { if (/^bater[ií]a$/i.test(f.tipo || "") && tipoPorSerial[norm(f.nuevo)]) f.tipo = tipoPorSerial[norm(f.nuevo)]; });
       diagMg = `Revisión: ${dg.ordenes} órdenes de reposición leídas · ${dg.conEntrega} piezas con entrega/serial en reposiciones · descartadas: ${dg.presupuesto} por presupuesto, ${dg.sinOt} sin OT, ${dg.historico} históricas · en la lista: ${filasMg.filter(f => f.origen !== "Calle").length} de reposición.`;
       cargado = true;
       $("mg-tipo").innerHTML = '<option value="">Todos los tipos</option>' + [...new Set(filasMg.map(f => f.tipo))].sort().map(t => `<option>${esc(t)}</option>`).join("");
