@@ -158,7 +158,10 @@ function escanear(destinoId) {
   $("qr-zona").scrollIntoView({ behavior: "smooth", block: "center" });
   scanner = new Html5Qrcode("qr-lector");
   const s = scanner;
+  // Igual que en Android; solo en iPhone/iPad se pide además más resolución de vídeo (ayuda con QR pequeños)
+  const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const opciones = { fps: 10, qrbox: 240 };
+  if (esIOS) opciones.videoConstraints = { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } };
   s.start({ facingMode: "environment" }, opciones,
     texto => aplicarLectura(destinoId, texto), () => {})
     .catch(err => {
