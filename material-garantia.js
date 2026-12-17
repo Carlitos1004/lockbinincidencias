@@ -11,7 +11,7 @@
     fuera:      { txt: "⚫ Fuera de plazo (> 24 m) · asumida", fondo: "#ececec" },
     vandalismo: { txt: "🚨 Marcada vandalismo / sin garantía · sin presupuesto", fondo: "#fdeaea" }
   };
-  let filasMg = [], vista = [], cargado = false, cargando = false, clienteSel = "";
+  let diagMg = "", filasMg = [], vista = [], cargado = false, cargando = false, clienteSel = "";
 
   const $ = id => document.getElementById(id);
   const esc = t => { const d = document.createElement("div"); d.textContent = t == null ? "" : String(t); return d.innerHTML; };
@@ -76,11 +76,13 @@
 
       // Solo cambios en calle reales: con OT, y sin los registros históricos de AMMI (importados o añadidos a mano), que no llevan OT ni material nuevo
       const entregadoRep = r => !!(r.repo_serial_nuevo || r.repo_estado === "Entregado");
+      const dg = { ordenes: ordenesRep.length, conEntrega: comp.filter(entregadoRep).length, sinOt: 0, historico: 0, presupuesto: 0 };
+      comp.filter(entregadoRep).forEach(r => { if (!r.id_ot) dg.sinOt++; else if (/^Registro histórico/i.test(String(r.reparacion || ""))) dg.historico++; });
       filasMg = comp.filter(r => (!r.excluir_materiales || entregadoRep(r)) && r.id_ot && !/^Registro histórico/i.test(String(r.reparacion || ""))
         && (!(repDeOt[r.orden_reposicion_ot || r.id_ot]) || entregadoRep(r))).map(r => {                    // en una orden de reposición solo cuenta lo ya entregado
         const pres = lineasPres.find(l => (l.componente_id != null && String(l.componente_id) === String(r.id)) ||
           (r.m_control && l.m_control === r.m_control && l.id_ot === r.id_ot && (l.alcance === "Equipo completo" || l.tipo_componente === "Equipo completo")));
-        if (pres) return null;                                                     // con presupuesto: no es garantía
+        if (pres) { if (entregadoRep(r)) dg.presupuesto++; return null; }          // con presupuesto: no es garantía
         const esBat = /bater/i.test(r.tipo_componente || "");
         let dias = null;
         if (esBat) { const i = inicioBateria(r); if (i) dias = Math.max(0, Math.round((new Date(r.fecha) - new Date(i)) / 86400000)); }
@@ -112,6 +114,7 @@
         });
       });
 
+      diagMg = `Revisión: ${dg.ordenes} órdenes de reposición leídas · ${dg.conEntrega} piezas con entrega/serial en reposiciones · descartadas: ${dg.presupuesto} por presupuesto, ${dg.sinOt} sin OT, ${dg.historico} históricas · en la lista: ${filasMg.filter(f => f.origen !== "Calle").length} de reposición.`;
       cargado = true;
       $("mg-tipo").innerHTML = '<option value="">Todos los tipos</option>' + [...new Set(filasMg.map(f => f.tipo))].sort().map(t => `<option>${esc(t)}</option>`).join("");
       $("mg-motivo").innerHTML = '<option value="">Todos los motivos</option>' + Object.entries(MOTIVOS).map(([k, v]) => `<option value="${k}">${v.txt}</option>`).join("");
@@ -166,6 +169,9 @@
       ? `<table class="tabla-revision" style="width:100%;margin-bottom:14px;"><thead><tr><th>Cliente <small>(pulsa para filtrar)</small></th><th>Usados</th></tr></thead><tbody>${filasCli.map(([k, n]) =>
           `<tr class="mg-cli-fila" data-cli="${esc(k)}" style="cursor:pointer;${k === clienteSel ? "background:#e3efd0;font-weight:600;" : ""}"><td>${esc(k)}</td><td>${n}</td></tr>`).join("")}</tbody></table>` : "";
     vista = enRango.filter(f => !motivoSel || f.motivo === motivoSel).sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
+    let dgEl = $("mg-diag");
+    if (!dgEl) { dgEl = document.createElement("div"); dgEl.id = "mg-diag"; dgEl.style.cssText = "font-size:.8rem;color:#777;margin:4px 0;"; $("mg-contador").parentNode.insertAdjacentElement("afterend", dgEl); }
+    dgEl.textContent = diagMg;
     $("mg-contador").textContent = `${vista.length} de ${enRango.length} materiales en el rango` + (clienteSel ? ` · cliente: ${clienteSel}` : "");
     $("tbody-mg").innerHTML = vista.length ? vista.map(f => `
       <tr style="background:${MOTIVOS[f.motivo].fondo}">
