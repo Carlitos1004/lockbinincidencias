@@ -38,7 +38,7 @@
     cargando = true;
     try {
       const comp = await traer("componentes_retirados",
-        "id, id_registro, estado, orden_reposicion_ot, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, reparacion, vandalismo, garantia_cliente, excluir_materiales, repo_fecha_entrega",
+        "id, id_registro, estado, orden_reposicion_ot, cliente, m_control, id_ot, fecha, serial_nuevo, serial_retirado, tipo_componente, destino, reparacion, vandalismo, garantia_cliente, excluir_materiales, repo_estado, repo_serial_nuevo, repo_fecha_entrega",
         q => q.order("id"));
       let lineasPres = [], entregas = [], itemsEntrega = [], equipos = [];
       try { lineasPres = await traer("presupuesto_lineas", "componente_id, m_control, tipo_componente, alcance, id_ot"); } catch (e) {}
