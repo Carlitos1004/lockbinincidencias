@@ -81,6 +81,7 @@ document.addEventListener("perfil-listo", (e) => {
   document.getElementById("crear-ot-libre-box").hidden = !esManager;
   document.getElementById("traer-pendientes-box").hidden = !esManager;
   document.getElementById("agregar-componente-box").hidden = !esManager;
+  document.getElementById("equipo-completo-box").hidden = !esManager;
 
   if (otEnUrl) buscarOT();
 });
@@ -1213,3 +1214,143 @@ async function abrirHistorialEquipo(mc) {
     cuerpo.innerHTML = `<p style="color:#c0392b;">No se pudo cargar el historial: ${escH(err.message || err)}</p>`;
   }
 }
+
+
+// =========================================================================
+// REGISTRAR UN EQUIPO COMPLETO (sin tickets) y TIPO DE BATERÍA AUTOMÁTICO
+// =========================================================================
+const TIPOS_BATERIA = ["Batería Recargable", "Batería No Recargable", "Batería PKCELL"];
+
+// Tipo de una batería por su serial: 1) Serialización de Materiales  2) modelo del equipo que la tiene (BA01 / BA02 / BA03)
+async function tipoBateriaPorSerial(serial) {
+  const s = String(serial || "").trim().toUpperCase();
+  if (!s) return "";
+  try {
+    const { data: m } = await supabaseClient.from("materiales_serializados").select("tipo_componente").eq("serial", s).limit(5);
+    const t = (m || []).map(x => x.tipo_componente || "").find(x => /bater/i.test(x) && !/pendiente subtipo/i.test(x));
+    if (t) return TIPOS_BATERIA.find(x => t.includes(x.replace("Batería ", ""))) || "";
+  } catch (e) {}
+  try {
+    const { data: e } = await supabaseClient.from("equipos").select("modelo_bateria").eq("serie_bateria", s).limit(1);
+    return tipoPorModelo((e && e[0] && e[0].modelo_bateria) || "");
+  } catch (e) {}
+  return "";
+}
+function tipoPorModelo(modelo) {
+  const m = String(modelo || "").trim().toUpperCase();
+  if (m.startsWith("BA02")) return "Batería Recargable";
+  if (m.startsWith("BA01")) return "Batería No Recargable";
+  if (m.startsWith("BA03")) return "Batería PKCELL";
+  return "";
+}
+
+// Formulario de una sola pieza: al escribir el serial se elige solo el tipo
+document.getElementById("agregar-comp-serial").addEventListener("change", async e => {
+  const sel = document.getElementById("agregar-comp-tipo");
+  const v = e.target.value.trim().toUpperCase();
+  if (!v) return;
+  const porPrefijo = { LE: "Lector Electrónico", CE: "Cierre Electrónico", MC: "Módulo de Control" }[v.slice(0, 2)];
+  if (porPrefijo) { sel.value = porPrefijo; return; }
+  if (v.startsWith("BA")) {
+    const t = await tipoBateriaPorSerial(v);
+    if (t) sel.value = t;
+    else if (!TIPOS_BATERIA.includes(sel.value)) sel.value = "";   // no se reconoce: se elige a mano
+  }
+});
+
+// ---- Equipo completo ----
+let ecEquipo = null;
+const ecMsg = () => document.getElementById("ec-msg");
+const ecPiezas = eq => [
+  { cod: "MC", nombre: "Módulo de Control", serial: eq.m_control },
+  { cod: "LE", nombre: "Lector Electrónico", serial: eq.serie_lector },
+  { cod: "CE", nombre: "Cierre Electrónico", serial: eq.serie_cierre },
+  { cod: "BA", nombre: "Batería", serial: eq.serie_bateria }
+];
+
+document.getElementById("ec-mc").addEventListener("input", e => {
+  e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 9);
+});
+document.getElementById("ec-mc").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("ec-buscar").click(); });
+
+document.getElementById("ec-buscar").addEventListener("click", async () => {
+  const msg = ecMsg(), mc = document.getElementById("ec-mc").value.trim().toUpperCase();
+  document.getElementById("ec-detalle").hidden = true; msg.hidden = true; ecEquipo = null;
+  if (!otActualCargada) { mostrarMensaje(msg, "⚠️ Abre primero una OT.", true); return; }
+  if (!/^MC\d{7}$/.test(mc)) { mostrarMensaje(msg, "⚠️ El MC debe ser «MC» seguido de 7 números.", true); return; }
+  const { data, error } = await supabaseClient.from("equipos").select("m_control, cliente, fraccion, serie_lector, serie_cierre, serie_bateria, modelo_bateria").eq("m_control", mc).maybeSingle();
+  if (error) { mostrarMensaje(msg, "❌ " + error.message, true); return; }
+  if (!data) { mostrarMensaje(msg, `⚠️ El MC ${mc} no existe en Equipos. Puedes registrar sus piezas una a una con el formulario de arriba.`, true); return; }
+  ecEquipo = data;
+  let tipoBat = tipoPorModelo(data.modelo_bateria);
+  if (!tipoBat && data.serie_bateria) tipoBat = await tipoBateriaPorSerial(data.serie_bateria);
+  const { count } = await supabaseClient.from("componentes_retirados").select("id", { count: "exact", head: true }).eq("id_ot", otActualCargada.id_ot).eq("m_control", mc);
+  document.getElementById("ec-cabecera").innerHTML = `<strong>${escH(mc)}</strong> · ${escH(data.cliente || "—")}${data.fraccion ? " · " + escH(data.fraccion) : ""}` +
+    (count ? ` <span style="color:#c0392b;font-weight:600;">⚠️ Esta OT ya tiene ${count} pieza(s) registradas de este MC</span>` : "");
+  document.getElementById("ec-filas").innerHTML = ecPiezas(data).map(p => {
+    const hay = !!String(p.serial || "").trim();
+    return `<tr data-cod="${p.cod}" data-orig="${escH(p.serial || "")}">
+      <td><strong>${p.nombre}</strong>${p.cod === "BA" ? `<br><small class="ec-tipo-txt">${tipoBat ? escH(tipoBat) : ""}</small>
+        <select class="ec-tipo-bat" ${tipoBat ? "hidden" : ""}><option value="">— Tipo de batería —</option>${TIPOS_BATERIA.map(t => `<option ${t === tipoBat ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}</td>
+      <td class="celda-mono">${hay ? escH(p.serial) : "<em>sin serial en Equipos</em>"}</td>
+      <td><select class="ec-estado">
+        <option value="llego" ${hay ? "selected" : "disabled"}>✔ Llegó</option>
+        <option value="otro" ${hay ? "" : "selected"}>✏️ Llegó otro serial</option>
+        <option value="falta">✖ No llegó</option></select></td>
+      <td><input type="text" class="ec-serial" placeholder="Serial recibido" ${hay ? "disabled" : ""} style="text-transform:uppercase;"></td></tr>`;
+  }).join("");
+  document.querySelectorAll("#ec-filas tr").forEach(tr => {
+    const sel = tr.querySelector(".ec-estado"), inp = tr.querySelector(".ec-serial");
+    sel.addEventListener("change", () => { inp.disabled = sel.value !== "otro"; if (sel.value !== "otro") inp.value = ""; if (sel.value === "otro") inp.focus(); });
+    if (tr.dataset.cod === "BA") {
+      inp.addEventListener("change", async () => {
+        const t = await tipoBateriaPorSerial(inp.value);
+        const selT = tr.querySelector(".ec-tipo-bat"), txt = tr.querySelector(".ec-tipo-txt");
+        if (t) { selT.value = t; selT.hidden = true; txt.textContent = t; } else { selT.hidden = false; txt.textContent = ""; }
+      });
+    }
+  });
+  document.getElementById("ec-detalle").hidden = false;
+});
+
+document.getElementById("ec-registrar").addEventListener("click", async () => {
+  const msg = ecMsg(), btn = document.getElementById("ec-registrar");
+  if (!ecEquipo || !otActualCargada) return;
+  const categoria = document.getElementById("ec-categoria").value || null;
+  const hallazgo = document.getElementById("ec-hallazgo").value.trim();
+  const filas = [];
+  for (const tr of document.querySelectorAll("#ec-filas tr")) {
+    const cod = tr.dataset.cod, orig = tr.dataset.orig, est = tr.querySelector(".ec-estado").value;
+    const pieza = ecPiezas(ecEquipo).find(p => p.cod === cod);
+    let tipo = pieza.nombre;
+    if (cod === "BA") {
+      const txt = tr.querySelector(".ec-tipo-txt").textContent.trim(), selT = tr.querySelector(".ec-tipo-bat").value;
+      tipo = txt || selT;
+      if (!tipo) { mostrarMensaje(msg, "⚠️ Elige el tipo de la batería.", true); return; }
+    }
+    let serial = orig, nota = hallazgo, estado = "Pendiente revisión", cat = categoria;
+    if (est === "otro") {
+      serial = tr.querySelector(".ec-serial").value.trim().toUpperCase();
+      if (!serial) { mostrarMensaje(msg, `⚠️ Escribe el serial que llegó para: ${pieza.nombre}.`, true); return; }
+      if (!serial.startsWith(cod)) { mostrarMensaje(msg, `⚠️ El serial de ${pieza.nombre} debería empezar por ${cod}.`, true); return; }
+      nota = (hallazgo ? hallazgo + " · " : "") + (orig ? `Llegó un serial distinto al registrado en Equipos (figuraba ${orig})` : "Sin serial registrado en Equipos");
+    } else if (est === "falta") {
+      estado = "Faltante/Perdido"; cat = null;
+      nota = "No llegó con el equipo" + (hallazgo ? " · " + hallazgo : "");
+    }
+    filas.push({
+      cliente: ecEquipo.cliente || otActualCargada.cliente || null, m_control: ecEquipo.m_control, tipo_componente: tipo, serial_retirado: serial || null,
+      categoria: cat, reparacion: nota || null, id_registro: null, id_ot: otActualCargada.id_ot, estado, excluir_materiales: true
+    });
+  }
+  btn.disabled = true; btn.textContent = "Registrando...";
+  const { error } = await supabaseClient.from("componentes_retirados").insert(filas);
+  btn.disabled = false; btn.textContent = "Registrar el equipo";
+  if (error) { mostrarMensaje(msg, "❌ " + error.message, true); return; }
+  const faltan = filas.filter(f => f.estado === "Faltante/Perdido").length;
+  mostrarMensaje(msg, `✅ ${ecEquipo.m_control}: ${filas.length - faltan} pieza(s) registradas` + (faltan ? ` y ${faltan} como faltante(s)` : "") + " — ya puedes asignarles Destino en Revisión de Taller.", false);
+  document.getElementById("ec-detalle").hidden = true;
+  document.getElementById("ec-mc").value = ""; document.getElementById("ec-hallazgo").value = ""; document.getElementById("ec-categoria").value = "";
+  ecEquipo = null;
+  cargarComponentesSinTicket(otActualCargada.id_ot);
+});

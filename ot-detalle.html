@@ -167,6 +167,33 @@
       <p id="agregar-componente-msg" class="resultado-msg" hidden></p>
     </div>
 
+    <div class="agregar-equipo-box" id="equipo-completo-box" hidden>
+      <label><strong>📦 Registrar un equipo completo</strong> — escribe el MC y aparecen sus 4 piezas con los seriales que figuran en Equipos. Verifica lo que llegó de verdad: «Llegó», «Llegó otro serial» o «No llegó» (se registra como faltante).</label>
+      <div class="agregar-equipo-controles">
+        <input type="text" id="ec-mc" placeholder="MC del equipo (ej. MC2400232)" maxlength="9">
+        <button id="ec-buscar" class="btn-primario" type="button">Buscar equipo</button>
+      </div>
+      <div id="ec-detalle" hidden>
+        <p id="ec-cabecera" style="margin:10px 0 6px;"></p>
+        <div class="scroll-x-tabla" style="max-height:none;">
+          <table class="tabla-revision">
+            <thead><tr><th>Pieza</th><th>Serial en el equipo</th><th>¿Qué llegó?</th><th>Serial recibido</th></tr></thead>
+            <tbody id="ec-filas"></tbody>
+          </table>
+        </div>
+        <div class="agregar-equipo-controles" style="margin-top:10px;">
+          <select id="ec-categoria">
+            <option value="">— Categoría (opcional) —</option>
+            <option value="1ra categoría">1ra categoría</option>
+            <option value="2da categoría">2da categoría</option>
+          </select>
+          <input type="text" id="ec-hallazgo" placeholder="Qué se encontró (opcional)" style="min-width:260px;">
+          <button id="ec-registrar" class="btn-primario" type="button">Registrar el equipo</button>
+        </div>
+      </div>
+      <p id="ec-msg" class="resultado-msg" hidden></p>
+    </div>
+
     <div id="sims-ot-box" hidden class="agregar-equipo-box"></div>
 
     <div id="sin-ticket-box" hidden>
