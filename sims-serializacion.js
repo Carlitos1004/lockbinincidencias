@@ -35,7 +35,7 @@ async function renderSimsMateriales(idOt, filasMat, boxId) {
     <div class="scroll-x-tabla" style="max-height:340px;"><table class="tabla-revision"><thead><tr><th>MC</th><th>SIM</th><th></th></tr></thead><tbody>
     ${mcs.map(mc => { const r = (porMc[mc] || [])[0];
       return r ? `<tr><td><strong>${escSm(mc)}</strong></td><td>✅ ${escSm(r.operador || "")} ${escSm(simCorta(r.iccid))} · <em>${escSm(r.estado)}</em>${r.ubicacion ? " · 📍 " + escSm(r.ubicacion) : ""}</td><td></td></tr>`
-        : `<tr data-mc="${escSm(mc)}"><td><strong>${escSm(mc)}</strong></td><td class="simm-estado">sin guardar</td><td>${esManager ? `<button type="button" class="btn-primario simm-guardar">📶 Guardar SIM</button>` : ""}</td></tr>`; }).join("")}
+        : `<tr data-mc="${escSm(mc)}"><td><strong>${escSm(mc)}</strong></td><td class="simm-estado">sin guardar</td><td>${esManager ? `<button type="button" class="btn-primario simm-guardar">📶 Guardar SIM</button> <span style="white-space:nowrap;"><input type="text" class="simm-iccid" placeholder="o escribe el ICCID" style="width:170px;"> <button type="button" class="btn-secundario simm-manual">✏️ Guardar a mano</button></span>` : ""}</td></tr>`; }).join("")}
     </tbody></table></div><p id="simm-msg" class="resultado-msg" hidden></p>`;
 
   const msg = t => { const p = document.getElementById("simm-msg"); if (p) { p.textContent = t; p.hidden = !t; } };
@@ -54,6 +54,18 @@ async function renderSimsMateriales(idOt, filasMat, boxId) {
     const mc = btn.closest("tr").dataset.mc; btn.disabled = true;
     const r = await guardar(mc);
     if (r) { msg(r); btn.disabled = false; } else await renderSimsMateriales(idOt, filasMat, boxId);
+  }));
+  // SIM que ya se desvinculó de la plataforma: se escribe el ICCID (o sus últimas cifras) y queda asociada a esta OT y a este MC
+  box.querySelectorAll(".simm-manual").forEach(btn => btn.addEventListener("click", async () => {
+    const tr = btn.closest("tr"), mc = tr.dataset.mc;
+    const res = simResolverIccid(tr.querySelector(".simm-iccid").value, "");
+    if (res.error) { msg(`${mc}: ⚠️ ${res.error}`); return; }
+    btn.disabled = true;
+    let cliente = null;
+    try { const { data: eq } = await supabaseClient.from("equipos").select("cliente").eq("m_control", mc).maybeSingle(); cliente = eq && eq.cliente || null; } catch (e) {}
+    const { error: e3 } = await supabaseClient.from("sims_custodia").insert({ iccid: res.iccid, operador: simOperador(res.iccid) || null, mc_origen: mc, id_ot: idOt, cliente, ubicacion: null, creada_por: await simUsuario() });
+    if (e3) { msg(e3.code === "23505" ? `${mc}: esa SIM (${simCorta(res.iccid)}) ya está guardada para otro equipo.` : `${mc}: ❌ ${e3.message}`); btn.disabled = false; return; }
+    await renderSimsMateriales(idOt, filasMat, boxId);
   }));
   const todos = document.getElementById("simm-todos");
   if (todos) todos.addEventListener("click", async () => {

@@ -122,12 +122,16 @@ document.getElementById("n-guardar").addEventListener("click", async () => {
   const res = simResolverIccid(document.getElementById("n-iccid").value, "");
   if (res.error) { mensaje("⚠️ " + res.error); return; }
   const mc = document.getElementById("n-mc").value.trim().toUpperCase() || null;
+  const ot = document.getElementById("n-ot").value.trim().toUpperCase() || null;
+  let cliente = null;
+  if (mc) { const { data: eq } = await supabaseClient.from("equipos").select("cliente").eq("m_control", mc).maybeSingle(); cliente = eq && eq.cliente || null; }
+  if (ot && !cliente) { const { data: o } = await supabaseClient.from("ordenes_trabajo").select("cliente").eq("id_ot", ot).maybeSingle(); cliente = o && o.cliente || null; }
   const { error } = await supabaseClient.from("sims_custodia").insert({
-    iccid: res.iccid, operador: simOperador(res.iccid) || document.getElementById("n-operador").value.trim() || null, mc_origen: mc,
+    iccid: res.iccid, operador: simOperador(res.iccid) || document.getElementById("n-operador").value.trim() || null, mc_origen: mc, id_ot: ot, cliente,
     ubicacion: document.getElementById("n-ubic").value.trim() || null, creada_por: await simUsuario() });
   if (error) { mensaje(error.code === "23505" ? "⚠️ Esa SIM ya está guardada." : "❌ " + error.message); return; }
   mensaje("");
-  ["n-iccid", "n-mc"].forEach(i => { document.getElementById(i).value = ""; });
+  ["n-iccid", "n-mc", "n-ot"].forEach(i => { document.getElementById(i).value = ""; });
   await cargarSims();
 });
 cargarSims();
