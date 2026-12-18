@@ -206,7 +206,7 @@ function renderTabla() {
     activas.every(c => {
       const filtro = filtros[c.key];
       if (!filtro) return true;
-      return String(e[c.key] ?? "").toLowerCase().includes(filtro);
+      return textoCelda(e[c.key]).toLowerCase().includes(filtro);
     })
   );
 
@@ -224,7 +224,21 @@ function esColumnaSerial(key) {
   return key.startsWith("serie_") || key === "imei" || key === "sim" || key === "m_control";
 }
 
+// Lecturas de batería: lista de {valor, fecha} -> "3.85 V (17/12 11:18) · 3.84 V (16/12 11:18) …" (la más reciente primero)
+function textoLecturas(arr) {
+  const lista = arr.filter(l => l && l.valor !== null && l.valor !== undefined && l.valor !== "")
+    .sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
+  if (!lista.length) return "";
+  return lista.map(l => {
+    const d = l.fecha ? new Date(l.fecha) : null;
+    const cuando = d && !isNaN(d) ? ` (${d.toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })})` : "";
+    return `${Number(l.valor).toFixed(2)} V${cuando}`;
+  }).join(" · ");
+}
+function textoCelda(valor) { return Array.isArray(valor) ? textoLecturas(valor) : String(valor ?? ""); }
+
 function formatearValor(valor) {
+  if (Array.isArray(valor)) valor = textoLecturas(valor);
   if (valor === null || valor === undefined || valor === "") return "—";
   if (typeof valor === "boolean") return valor ? "✅" : "—";
   return valor;
