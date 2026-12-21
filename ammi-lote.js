@@ -29,6 +29,17 @@
   const trozos = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
   const msg = (t, error) => { const p = $("lote-msg"); p.textContent = t || ""; p.style.color = error ? "#c0392b" : ""; p.style.whiteSpace = "pre-wrap"; };
 
+  // MC con el que está ese IMEI ahora mismo en «dispositivos» de la plataforma ("" si no aparece, null si no se pudo consultar)
+  async function mcEnPlataforma(imei, token) {
+    try {
+      const r = await fetch(`/api/lockbin-api?accion=dispositivos&imei=${encodeURIComponent(imei)}&pageNo=0&pageSize=5`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok) return null;
+      const j = await r.json();
+      const it = (j.items || []).find(x => String(x.imei || "") === imei) || (j.items || [])[0];
+      return it ? String(it.serialBoard || "").toUpperCase() : "";
+    } catch (e) { return null; }
+  }
+
   async function revisar() {
     const items = parsear($("lote-texto").value);
     $("lote-resultado").hidden = true; $("lote-final").hidden = true;
@@ -86,6 +97,19 @@
         if (existentes.has(it.mcNuevo)) f.texto += " · ⚠️ el MC nuevo ya existe en Equipos";
         return f;
       });
+      // ¿Con qué MC está cada IMEI en la plataforma? (de 5 en 5)
+      msg("Consultando la plataforma…");
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      for (let i = 0; i < filas.length; i += 5) {
+        await Promise.all(filas.slice(i, i + 5).map(async f => {
+          f.platMc = f.imei && session ? await mcEnPlataforma(f.imei, session.access_token) : null;
+          if (f.platMc === null) f.texto += " · plataforma: no se pudo consultar";
+          else if (f.platMc === "") f.texto += " · plataforma: el IMEI no aparece en dispositivos (nada que deshabilitar)";
+          else if (f.platMc === f.mcNuevo) f.texto += " · plataforma: el IMEI ya está con el MC nuevo";
+          else if (f.oldMc && f.platMc !== f.oldMc) { f.texto += ` · ⚠️ en la plataforma el IMEI está con ${f.platMc}, no con ${f.oldMc} (¿hubo un cambio intermedio?)`; f.aviso = true; }
+          else f.texto += ` · plataforma: ${f.platMc} (a deshabilitar)`;
+        }));
+      }
       pintar();
       msg("");
     } catch (e) { msg("❌ " + (e.message || e), true); }
@@ -95,7 +119,7 @@
     const n = k => filas.filter(f => f.estado === k).length;
     $("lote-resumen").textContent = `${filas.length} equipos: ${n("pend")} con envío pendiente · ${n("nuevo")} sin envío registrado · ${n("desconocido")} sin MC anterior · ${n("ya")} ya registrados`;
     $("lote-tbody").innerHTML = filas.map((f, i) => `<tr data-i="${i}">
-      <td><input type="checkbox" class="lote-chk" ${f.estado === "ya" || f.estado === "desconocido" ? "" : "checked"} ${f.estado === "ya" ? "disabled" : ""}></td>
+      <td><input type="checkbox" class="lote-chk" ${f.estado === "ya" || f.estado === "desconocido" || f.aviso ? "" : "checked"} ${f.estado === "ya" ? "disabled" : ""}></td>
       <td class="celda-mono"><strong>${esc(f.mcNuevo)}</strong></td>
       <td class="celda-mono">${esc(f.imei || "—")}</td>
       <td>${f.estado === "pend" || f.estado === "ya" ? `<span class="celda-mono">${esc(f.oldMc)}</span>` : `<input type="text" class="lote-old" value="${esc(f.oldMc)}" placeholder="MC anterior" maxlength="9" style="width:120px;text-transform:uppercase;">`}</td>
@@ -113,7 +137,7 @@
     if (!fecha || !categoria) { msg("⚠️ Elige la fecha de regreso y la categoría.", true); return; }
     const sel = [...$("lote-tbody").querySelectorAll("tr")].filter(tr => tr.querySelector(".lote-chk").checked).map(tr => {
       const f = filas[parseInt(tr.dataset.i, 10)], inp = tr.querySelector(".lote-old");
-      return { ...f, oldMc: inp ? inp.value.trim().toUpperCase() : f.oldMc };
+      return { ...f, oldMc: inp ? inp.value.trim().toUpperCase() : f.oldMc, platMc: f.platMc };
     });
     if (!sel.length) { msg("No hay ningún equipo seleccionado.", true); return; }
     const malos = sel.filter(f => !/^MC\d{7}$/.test(f.oldMc) || f.oldMc === f.mcNuevo);
@@ -122,7 +146,7 @@
       (desvincular ? "Los MC anteriores que sigan activos se DARÁN DE BAJA en la plataforma (dejarán de comunicar).\n" : "No se desvincula nada en la plataforma.\n") +
       "En la web no se borra nada: todo queda en el historial.\n\n¿Continuar?")) return;
     $("lote-aplicar").disabled = true;
-    const log = [], hechos = [];
+    const log = [], hechos = [], deshab = [];
     for (let k = 0; k < sel.length; k++) {
       const f = sel[k];
       msg(`Procesando ${k + 1} de ${sel.length}: ${f.mcNuevo}…\n` + log.slice(-6).join("\n"));
@@ -142,6 +166,10 @@
         const aviso = await registrarCambioCarcasaEnVidaDelEquipo({ m_control: f.oldMc, id_ot: pend ? pend.id_ot : null }, f.mcNuevo, fecha, notasG, imei);
         let linea = `✅ ${f.oldMc} → ${f.mcNuevo}` + (pend ? " (regreso de un envío pendiente)" : " (registro nuevo)") + (aviso ? ` · ⚠️ ${aviso}` : " · 📒 Vida");
         if (desvincular) {
+          if (f.platMc && f.platMc !== f.oldMc && f.platMc !== f.mcNuevo) {
+            const rp = await desvincularEnPlataforma(supabaseClient, f.platMc);
+            linea += rp.ok ? ` · ${f.platMc}: ${rp.resultado === "desvinculado" ? "🔓 dado de baja" : "ya estaba dado de baja"}` : ` · ⚠️ ${f.platMc}: no se pudo desvincular (${rp.mensaje || rp.resultado})`;
+          }
           const r = await desvincularEnPlataforma(supabaseClient, f.oldMc);
           if (!r.ok) linea += ` · ⚠️ no se pudo desvincular (${r.mensaje || r.resultado})`;
           else {
@@ -153,15 +181,20 @@
             await supabaseClient.from("equipos").update({ estado_montaje: "Desvinculado", actualizado_en: new Date().toISOString() }).eq("m_control", f.oldMc);
           }
         }
-        log.push(linea); hechos.push(f.oldMc);
+        log.push(linea);
+        // para deshabilitar en «dispositivos»: el MC que tiene ese IMEI en la plataforma (si no se pudo consultar, el anterior)
+        const aDeshab = f.platMc === null ? f.oldMc : f.platMc;
+        if (aDeshab && aDeshab !== f.mcNuevo) deshab.push(aDeshab);
+        hechos.push(f.oldMc);
       } catch (e) { log.push(`❌ ${f.mcNuevo}: ${e.message || e}`); }
     }
     $("lote-aplicar").disabled = false;
     msg(`Terminado: ${hechos.length} de ${sel.length} registrados.\n` + log.join("\n"));
     if (hechos.length) {
+      const lista = [...new Set(deshab)];
       $("lote-final").hidden = false;
-      $("lote-deshabilitar").value = hechos.join("\n");
-      $("lote-final-n").textContent = hechos.length;
+      $("lote-deshabilitar").value = lista.join("\n");
+      $("lote-final-n").textContent = lista.length;
     }
     if (typeof cargarEnvios === "function") cargarEnvios();
   }
