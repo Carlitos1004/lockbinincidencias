@@ -303,12 +303,14 @@ function renderTabla() {
 // serial distinto. Se anota en Vida del Equipo como "Regresó de AMMI" con
 // mc = serial nuevo y mc_anterior = serial viejo. Devuelve un mensaje de
 // aviso (string) si algo no se pudo registrar, o null si todo salió bien.
-async function registrarCambioCarcasaEnVidaDelEquipo(componente, mcNuevo, fecha, notas) {
+async function registrarCambioCarcasaEnVidaDelEquipo(componente, mcNuevo, fecha, notas, imeiConocido) {
   const mcViejo = componente.m_control;
 
-  let imei = null;
-  const { data: eq } = await supabaseClient.from("equipos").select("imei").eq("m_control", mcViejo).maybeSingle();
-  imei = eq?.imei || null;
+  let imei = imeiConocido || null;
+  if (!imei) {
+    const { data: eq } = await supabaseClient.from("equipos").select("imei").eq("m_control", mcViejo).maybeSingle();
+    imei = eq?.imei || null;
+  }
   if (!imei) {
     const { data: ev } = await supabaseClient.from("historial_equipo").select("imei")
       .eq("mc", mcViejo).not("imei", "is", null).order("fecha", { ascending: false }).limit(1).maybeSingle();

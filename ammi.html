@@ -82,6 +82,46 @@
     </div>
   </div>
 
+  <div class="caja-formulario">
+    <button id="btn-toggle-lote" class="btn-secundario btn-compacto" type="button">📥 Recepción por lotes (equipos que llegan de AMMI con MC nuevo)</button>
+    <div id="form-lote" hidden style="margin-top:14px;">
+      <p style="font-size:0.9rem; color:var(--gris-500);">Pega la lista o sube el CSV: de cada equipo se usa el <strong>MC nuevo</strong> y su <strong>IMEI</strong> (el resto de columnas se ignora). Con el IMEI se localiza el MC anterior. Antes de aplicar nada ves la revisión.</p>
+      <textarea id="lote-texto" rows="5" placeholder="MC2603495;...;351433556573168  (una línea por equipo; vale cualquier formato donde cada MC vaya seguido de su IMEI)" style="width:100%;"></textarea>
+      <div class="materiales-controles" style="margin-top:8px;">
+        <input type="file" id="lote-archivo" accept=".csv,.txt">
+        <label>Fecha de regreso <input type="date" id="lote-fecha"></label>
+        <select id="lote-categoria">
+          <option value="">Categoría al regresar *</option>
+          <option value="1ra categoría">1ra categoría</option>
+          <option value="2da categoría">2da categoría</option>
+        </select>
+        <input type="text" id="lote-notas" placeholder="Notas (opcional)" style="min-width:220px;">
+        <button id="lote-revisar" class="btn-primario btn-compacto" type="button">🔍 Revisar lote</button>
+      </div>
+      <p id="lote-msg" style="margin-top:8px;"></p>
+      <div id="lote-resultado" hidden>
+        <p id="lote-resumen" style="font-weight:600;"></p>
+        <div class="scroll-x-tabla" style="max-height:420px;">
+          <table class="tabla-revision">
+            <thead><tr><th></th><th>MC nuevo</th><th>IMEI</th><th>MC anterior</th><th>Cliente</th><th>Situación</th></tr></thead>
+            <tbody id="lote-tbody"></tbody>
+          </table>
+        </div>
+        <div class="materiales-controles" style="margin-top:10px;">
+          <button id="lote-todos" class="btn-secundario btn-compacto" type="button">Marcar todos</button>
+          <button id="lote-ninguno" class="btn-secundario btn-compacto" type="button">Quitar todos</button>
+          <label class="opcion-check"><input type="checkbox" id="lote-desvincular" checked> Desvincular en la plataforma los MC anteriores que sigan activos</label>
+          <button id="lote-aplicar" class="btn-primario btn-compacto" type="button">✅ Registrar los marcados</button>
+        </div>
+      </div>
+      <div id="lote-final" hidden style="margin-top:12px;">
+        <p style="font-weight:600;">MC anteriores para deshabilitar en la plataforma (<span id="lote-final-n"></span>):</p>
+        <textarea id="lote-deshabilitar" rows="6" readonly style="width:260px;"></textarea><br>
+        <button id="lote-copiar" class="btn-secundario btn-compacto" type="button">📋 Copiar lista</button>
+      </div>
+    </div>
+  </div>
+
   <div class="materiales-controles" style="margin-top:20px;">
     <input type="text" id="filtro-mc-ammi" placeholder="Filtrar por MC o cliente...">
     <select id="filtro-estado-ammi">
@@ -130,7 +170,9 @@
 <script src="config.js"></script>
 <script>const ROL_ESPERADO = "manager";</script>
 <script src="sesion.js"></script>
+<script src="plataforma-core.js"></script>
 <script src="ammi.js"></script>
+<script src="ammi-lote.js"></script>
 
 <footer class="footer-fv">
   <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="footer-fv-logo">
