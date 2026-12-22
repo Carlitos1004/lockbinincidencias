@@ -123,6 +123,44 @@
   </div>
 
   <div class="caja-formulario">
+    <button id="btn-toggle-ah" class="btn-secundario btn-compacto" type="button">📄 Importar la hoja de AMMI (pegada desde Excel)</button>
+    <div id="form-ah" hidden style="margin-top:14px;">
+      <p style="font-size:0.9rem; color:var(--gris-500);">Copia la tabla de AMMI desde Excel (con la fila de cabecera) y pégala aquí. Se usan: <strong>SERIAL NUMBER</strong> (lo que enviamos), <strong>REPOSICIÓN/REPARACIÓN/PDTE</strong>, <strong>SN utilizado</strong> (lo que llega), <strong>Fecha envío</strong>, causa y acción realizada. La categoría <strong>no</strong> se toma de la hoja: la dejas en blanco o la eliges aquí.</p>
+      <textarea id="ah-texto" rows="6" placeholder="Pega aquí las filas copiadas de Excel…" style="width:100%;"></textarea>
+      <div class="materiales-controles" style="margin-top:8px;">
+        <label>Fecha si la fila no la trae <input type="date" id="ah-fecha"></label>
+        <select id="ah-categoria">
+          <option value="">Categoría para todas: sin categoría</option>
+          <option value="1ra categoría">1ra categoría</option>
+          <option value="2da categoría">2da categoría</option>
+        </select>
+        <button id="ah-revisar" class="btn-primario btn-compacto" type="button">🔍 Revisar hoja</button>
+      </div>
+      <p id="ah-msg" style="margin-top:8px;"></p>
+      <div id="ah-resultado" hidden>
+        <p id="ah-resumen" style="font-weight:600;"></p>
+        <div class="scroll-x-tabla" style="max-height:460px;">
+          <table class="tabla-revision">
+            <thead><tr><th></th><th>Tipo</th><th>Enviado</th><th>Resultado</th><th>Llega</th><th>Categoría</th><th>Fecha</th><th>Cliente</th><th>Situación</th></tr></thead>
+            <tbody id="ah-tbody"></tbody>
+          </table>
+        </div>
+        <div class="materiales-controles" style="margin-top:10px;">
+          <button id="ah-todos" class="btn-secundario btn-compacto" type="button">Marcar todas</button>
+          <button id="ah-ninguno" class="btn-secundario btn-compacto" type="button">Quitar todas</button>
+          <label class="opcion-check"><input type="checkbox" id="ah-desvincular" checked> Desvincular en la plataforma los MC enviados que sigan activos</label>
+          <button id="ah-aplicar" class="btn-primario btn-compacto" type="button">✅ Registrar las marcadas</button>
+        </div>
+      </div>
+      <div id="ah-final" hidden style="margin-top:12px;">
+        <p style="font-weight:600;">MC para deshabilitar en la plataforma (<span id="ah-final-n"></span>):</p>
+        <textarea id="ah-deshabilitar" rows="6" readonly style="width:260px;"></textarea><br>
+        <button id="ah-copiar" class="btn-secundario btn-compacto" type="button">📋 Copiar lista</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="caja-formulario">
     <button id="btn-toggle-lc" class="btn-secundario btn-compacto" type="button">🔧 Regreso de componentes por lotes (lectores, cierres, baterías, módulos)</button>
     <div id="form-lc" hidden style="margin-top:14px;">
       <p style="font-size:0.9rem; color:var(--gris-500);">Una pieza por línea. Si AMMI la <strong>reparó</strong>, escribe solo el serial que enviamos. Si mandó una de <strong>reposición</strong>, escribe el serial enviado y, a continuación, el serial nuevo (ej. <code>LE2500451 LE2501316</code>). Los Módulos de Control con carcasa nueva y mismo IMEI van en «Recepción por lotes».</p>
@@ -207,6 +245,7 @@
 <script src="ammi.js"></script>
 <script src="ammi-lote.js"></script>
 <script src="ammi-lote-componentes.js"></script>
+<script src="ammi-hoja.js"></script>
 
 <footer class="footer-fv">
   <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="footer-fv-logo">
