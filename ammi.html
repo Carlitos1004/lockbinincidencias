@@ -122,6 +122,39 @@
     </div>
   </div>
 
+  <div class="caja-formulario">
+    <button id="btn-toggle-lc" class="btn-secundario btn-compacto" type="button">🔧 Regreso de componentes por lotes (lectores, cierres, baterías, módulos)</button>
+    <div id="form-lc" hidden style="margin-top:14px;">
+      <p style="font-size:0.9rem; color:var(--gris-500);">Una pieza por línea. Si AMMI la <strong>reparó</strong>, escribe solo el serial que enviamos. Si mandó una de <strong>reposición</strong>, escribe el serial enviado y, a continuación, el serial nuevo (ej. <code>LE2500451 LE2501316</code>). Los Módulos de Control con carcasa nueva y mismo IMEI van en «Recepción por lotes».</p>
+      <textarea id="lc-texto" rows="6" placeholder="LE2500451 LE2501316&#10;CE2400241&#10;BA2400278 BA2601760" style="width:100%;"></textarea>
+      <div class="materiales-controles" style="margin-top:8px;">
+        <label>Fecha de regreso <input type="date" id="lc-fecha"></label>
+        <select id="lc-categoria">
+          <option value="">Categoría global (reparadas)</option>
+          <option value="1ra categoría">1ra categoría</option>
+          <option value="2da categoría">2da categoría</option>
+        </select>
+        <input type="text" id="lc-notas" placeholder="Notas (opcional)" style="min-width:220px;">
+        <button id="lc-revisar" class="btn-primario btn-compacto" type="button">🔍 Revisar lote</button>
+      </div>
+      <p id="lc-msg" style="margin-top:8px;"></p>
+      <div id="lc-resultado" hidden>
+        <p id="lc-resumen" style="font-weight:600;"></p>
+        <div class="scroll-x-tabla" style="max-height:420px;">
+          <table class="tabla-revision">
+            <thead><tr><th></th><th>Tipo</th><th>Serial enviado</th><th>MC</th><th>Cliente</th><th>Resultado</th><th>Categoría</th><th>Situación</th></tr></thead>
+            <tbody id="lc-tbody"></tbody>
+          </table>
+        </div>
+        <div class="materiales-controles" style="margin-top:10px;">
+          <button id="lc-todos" class="btn-secundario btn-compacto" type="button">Marcar todas</button>
+          <button id="lc-ninguno" class="btn-secundario btn-compacto" type="button">Quitar todas</button>
+          <button id="lc-aplicar" class="btn-primario btn-compacto" type="button">✅ Registrar las marcadas</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="materiales-controles" style="margin-top:20px;">
     <input type="text" id="filtro-mc-ammi" placeholder="Filtrar por MC o cliente...">
     <select id="filtro-estado-ammi">
@@ -173,6 +206,7 @@
 <script src="plataforma-core.js"></script>
 <script src="ammi.js"></script>
 <script src="ammi-lote.js"></script>
+<script src="ammi-lote-componentes.js"></script>
 
 <footer class="footer-fv">
   <img src="assets/logo-formato-verde.png" alt="Formato Verde" class="footer-fv-logo">
