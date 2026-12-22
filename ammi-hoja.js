@@ -100,6 +100,15 @@
       const nuevos = items.map(i => i.nuevo).filter(n => n.startsWith("MC"));
       const yaEq = new Set();
       for (const ch of trozos(nuevos, 80)) { const { data } = await supabaseClient.from("equipos").select("m_control").in("m_control", ch); (data || []).forEach(e => yaEq.add(e.m_control)); }
+      // ¿El serial que llega ya figura como regreso de OTRO envío? (cambio intermedio / registrado ayer con otro MC anterior)
+      const regPorNuevo = {};
+      const llegan = [...new Set(items.map(i => i.nuevo).filter(Boolean))];
+      for (const ch of trozos(llegan, 80)) {
+        const sel2 = "m_control, serial_retirado, ammi_mc_nuevo, ammi_serial_reposicion, ammi_fecha_regreso";
+        const a = await supabaseClient.from("componentes_retirados").select(sel2).in("ammi_mc_nuevo", ch);
+        const b = await supabaseClient.from("componentes_retirados").select(sel2).in("ammi_serial_reposicion", ch);
+        [...(a.data || []), ...(b.data || [])].forEach(r => { regPorNuevo[r.ammi_mc_nuevo || r.ammi_serial_reposicion] = r; });
+      }
       filas = items.map(it => {
         const propios = envios.filter(r => r.serial_retirado === it.enviado || (it.pref === "MC" && r.m_control === it.enviado && /m[oó]dulo/i.test(r.tipo_componente || "")));
         const pend = propios.filter(r => !r.ammi_fecha_regreso).sort((a, b) => new Date(b.fecha) - new Date(a.fecha))[0];
@@ -110,6 +119,12 @@
         else if (hecho && !pend) { f.estado = "ya"; f.texto = "✅ Ya tiene regreso registrado"; }
         else if (pend) { f.estado = "pend"; f.texto = "🕓 Envío pendiente → se registra el regreso"; }
         else { f.estado = "nuevo"; f.texto = "🆕 No figura como enviado → se anota como registro nuevo"; }
+        if (f.estado === "ya") { const r = propios.find(x => x.ammi_fecha_regreso) || {}; f.texto = `✅ Ya registrado (${r.m_control || it.enviado}${it.nuevo ? " → " + it.nuevo : ""})`; }
+        const otro = it.nuevo && regPorNuevo[it.nuevo];
+        if (otro && f.estado !== "ya" && (otro.serial_retirado || otro.m_control) !== it.enviado && otro.m_control !== it.enviado) {
+          f.aviso = true;
+          f.texto += ` · ⚠️ ${it.nuevo} ya figura como regreso de ${otro.serial_retirado || otro.m_control} (¿otro MC anterior o cambio intermedio?)`;
+        }
         if (yaEq.has(it.nuevo)) f.texto += " · ⚠️ el serial nuevo ya existe en Equipos";
         return f;
       });
@@ -123,6 +138,8 @@
           if (f.platMc && f.platMc !== f.enviado && f.platMc !== f.nuevo) { f.texto += ` · ⚠️ en la plataforma el IMEI está con ${f.platMc}`; }
         }));
       }
+      const orden = { pend: 1, nuevo: 1, ya: 2, omitir: 3 };
+      filas.sort((a, b) => (b.aviso ? 1 : 0) - (a.aviso ? 1 : 0) || orden[a.estado] - orden[b.estado]);   // primero lo que requiere atención
       pintar(); msg("");
     } catch (e) { msg("❌ " + (e.message || e), true); }
   }
@@ -130,11 +147,13 @@
   const OPC = { carcasa: "🔧 Reparado con carcasa nueva (MC nuevo)", rep: "🔧 Reparado (mismo serial)", repos: "🔁 Reposición (llega otra pieza)", omitir: "⏸ Omitir" };
   function pintar() {
     const n = k => filas.filter(f => f.estado === k).length;
-    $("ah-resumen").textContent = `${filas.length} filas: ${n("pend")} pendientes · ${n("nuevo")} sin envío registrado · ${n("ya")} ya registradas · ${n("omitir")} en AMMI aún`;
+    const mcFalta = filas.filter(f => f.pref === "MC" && (f.estado === "pend" || f.estado === "nuevo")).map(f => f.enviado);
+    $("ah-resumen").textContent = `${filas.length} filas: ${n("pend")} pendientes · ${n("nuevo")} sin envío registrado · ${n("ya")} ya registradas · ${n("omitir")} en AMMI aún` +
+      (mcFalta.length ? ` — MC aún sin regreso: ${mcFalta.join(", ")}` : "");
     $("ah-tbody").innerHTML = filas.map((f, i) => {
       const bloq = f.estado === "ya" || f.estado === "omitir";
       return `<tr data-i="${i}">
-        <td><input type="checkbox" class="ah-chk" ${bloq ? "disabled" : "checked"}></td>
+        <td><input type="checkbox" class="ah-chk" ${bloq ? "disabled" : f.aviso ? "" : "checked"}></td>
         <td>${esc(f.tipo)}</td><td class="celda-mono"><strong>${esc(f.enviado)}</strong></td>
         <td><select class="ah-res" ${bloq ? "disabled" : ""}>${Object.entries(OPC).filter(([k]) => k !== "omitir" || bloq).map(([k, v]) => `<option value="${k}" ${k === f.resultado ? "selected" : ""}>${v}</option>`).join("")}</select></td>
         <td><input type="text" class="ah-nuevo" value="${esc(f.nuevo)}" placeholder="Serial que llega" ${bloq ? "disabled" : ""} style="width:115px;text-transform:uppercase;"></td>
