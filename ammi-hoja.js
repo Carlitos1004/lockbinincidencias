@@ -104,7 +104,7 @@
       const regPorNuevo = {};
       const llegan = [...new Set(items.map(i => i.nuevo).filter(Boolean))];
       for (const ch of trozos(llegan, 80)) {
-        const sel2 = "id, m_control, serial_retirado, ammi_mc_nuevo, ammi_serial_reposicion, ammi_fecha_regreso";
+        const sel2 = "id, fecha, m_control, serial_retirado, ammi_mc_nuevo, ammi_serial_reposicion, ammi_fecha_regreso";
         const a = await supabaseClient.from("componentes_retirados").select(sel2).in("ammi_mc_nuevo", ch);
         const b = await supabaseClient.from("componentes_retirados").select(sel2).in("ammi_serial_reposicion", ch);
         [...(a.data || []), ...(b.data || [])].forEach(r => { regPorNuevo[r.ammi_mc_nuevo || r.ammi_serial_reposicion] = r; });
@@ -125,6 +125,12 @@
           f.aviso = true;
           if (otro.ammi_mc_nuevo === it.nuevo && it.resultado === "carcasa" && otro.m_control !== it.enviado) { f.cadenaId = otro.id; f.cadenaMc = otro.m_control; }
           f.texto += ` · ⚠️ ${it.nuevo} ya figura como regreso de ${otro.serial_retirado || otro.m_control} (¿otro MC anterior o cambio intermedio?)`;
+        }
+        // Mismo MC y mismo serial nuevo ya registrados en OTRO envío de ese MC → regreso hecho; el envío pendiente sobra (duplicado)
+        if (otro && otro.ammi_fecha_regreso && f.estado === "pend" && (otro.m_control === it.enviado || otro.serial_retirado === it.enviado) && otro.id !== f.pend.id) {
+          const fe = otro.fecha ? new Date(otro.fecha).toLocaleDateString("es-ES") : "?";
+          f.estado = "ya"; f.aviso = true;
+          f.texto = `✅ Ya registrado (${otro.m_control || it.enviado} → ${it.nuevo}, envío del ${fe}) · ⚠️ DUPLICADO: este MC tiene otro envío pendiente (${f.pend.fecha ? new Date(f.pend.fecha).toLocaleDateString("es-ES") : "?"}) que sobra. Corrígelo en la lista de AMMI: unifica la fecha de envío y borra el registro pendiente`;
         }
         if (yaEq.has(it.nuevo)) f.texto += " · ⚠️ el serial nuevo ya existe en Equipos";
         return f;
