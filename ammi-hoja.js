@@ -104,7 +104,7 @@
       const regPorNuevo = {};
       const llegan = [...new Set(items.map(i => i.nuevo).filter(Boolean))];
       for (const ch of trozos(llegan, 80)) {
-        const sel2 = "m_control, serial_retirado, ammi_mc_nuevo, ammi_serial_reposicion, ammi_fecha_regreso";
+        const sel2 = "id, m_control, serial_retirado, ammi_mc_nuevo, ammi_serial_reposicion, ammi_fecha_regreso";
         const a = await supabaseClient.from("componentes_retirados").select(sel2).in("ammi_mc_nuevo", ch);
         const b = await supabaseClient.from("componentes_retirados").select(sel2).in("ammi_serial_reposicion", ch);
         [...(a.data || []), ...(b.data || [])].forEach(r => { regPorNuevo[r.ammi_mc_nuevo || r.ammi_serial_reposicion] = r; });
@@ -123,6 +123,7 @@
         const otro = it.nuevo && regPorNuevo[it.nuevo];
         if (otro && f.estado !== "ya" && (otro.serial_retirado || otro.m_control) !== it.enviado && otro.m_control !== it.enviado) {
           f.aviso = true;
+          if (otro.ammi_mc_nuevo === it.nuevo && it.resultado === "carcasa" && otro.m_control !== it.enviado) { f.cadenaId = otro.id; f.cadenaMc = otro.m_control; }
           f.texto += ` · ⚠️ ${it.nuevo} ya figura como regreso de ${otro.serial_retirado || otro.m_control} (¿otro MC anterior o cambio intermedio?)`;
         }
         if (yaEq.has(it.nuevo)) f.texto += " · ⚠️ el serial nuevo ya existe en Equipos";
@@ -157,9 +158,9 @@
         <td>${esc(f.tipo)}</td><td class="celda-mono"><strong>${esc(f.enviado)}</strong></td>
         <td><select class="ah-res" ${bloq ? "disabled" : ""}>${Object.entries(OPC).filter(([k]) => k !== "omitir" || bloq).map(([k, v]) => `<option value="${k}" ${k === f.resultado ? "selected" : ""}>${v}</option>`).join("")}</select></td>
         <td><input type="text" class="ah-nuevo" value="${esc(f.nuevo)}" placeholder="Serial que llega" ${bloq ? "disabled" : ""} style="width:115px;text-transform:uppercase;"></td>
-        <td><select class="ah-cat" ${bloq ? "disabled" : ""}><option value="">Sin categoría</option><option>1ra categoría</option><option>2da categoría</option></select></td>
+        <td><select class="ah-cat" ${bloq ? "disabled" : ""}><option value="">Sin categoría</option><option ${f.resultado === "repos" ? "selected" : ""}>1ra categoría</option><option>2da categoría</option></select></td>
         <td>${esc(f.fecha ? f.fecha.split("-").reverse().join("/") : "—")}</td>
-        <td>${esc(f.cliente || "—")}</td><td>${esc(f.texto)}</td></tr>`;
+        <td>${esc(f.cliente || "—")}</td><td>${esc(f.texto)}${f.cadenaId ? `<br><label class="opcion-check" style="margin-top:4px;"><input type="checkbox" class="ah-cadena" checked> 🔗 Corregir la cadena: el regreso de <strong>${esc(f.cadenaMc)}</strong> pasa a ser ${esc(f.cadenaMc)} → ${esc(f.enviado)}, y este ${esc(f.enviado)} → ${esc(f.nuevo)}</label>` : ""}</td></tr>`;
     }).join("");
     $("ah-resultado").hidden = false;
   }
@@ -168,7 +169,9 @@
     const catG = $("ah-categoria").value, desvincular = $("ah-desvincular").checked, fechaDef = $("ah-fecha").value;
     const sel = [...$("ah-tbody").querySelectorAll("tr")].filter(tr => tr.querySelector(".ah-chk").checked).map(tr => {
       const f = filas[parseInt(tr.dataset.i, 10)];
-      return { ...f, resultado: tr.querySelector(".ah-res").value, nuevo: tr.querySelector(".ah-nuevo").value.trim().toUpperCase(), cat: tr.querySelector(".ah-cat").value || catG || "" };
+      const resultado = tr.querySelector(".ah-res").value;
+      return { ...f, resultado, nuevo: tr.querySelector(".ah-nuevo").value.trim().toUpperCase(), corregirCadena: !!(tr.querySelector(".ah-cadena") && tr.querySelector(".ah-cadena").checked),
+        cat: resultado === "repos" ? CATEGORIA_1RA : (tr.querySelector(".ah-cat").value || catG || "") };   // toda reposición es 1ra categoría
     });
     if (!sel.length) { msg("No hay ninguna fila seleccionada.", true); return; }
     const malos = [];
@@ -193,13 +196,23 @@
         const datos = { ammi_fecha_regreso: fecha, ammi_categoria_regreso: f.cat || null, ammi_notas_regreso: nota || null,
           ammi_es_reposicion: f.resultado === "repos", ammi_serial_reposicion: f.resultado === "repos" ? f.nuevo : null,
           ammi_cambio_carcasa: f.resultado === "carcasa", ammi_mc_nuevo: f.resultado === "carcasa" ? f.nuevo : null };
+        // Cadena de cambios: el regreso anotado en otro MC antiguo pasa a terminar en este MC
+        if (f.corregirCadena && f.cadenaId) {
+          const { error: ec } = await supabaseClient.from("componentes_retirados").update({ ammi_mc_nuevo: f.enviado }).eq("id", f.cadenaId);
+          if (ec) { log.push(`❌ ${f.enviado}: no se pudo corregir la cadena de ${f.cadenaMc} (${ec.message})`); continue; }
+          const { data: evs } = await supabaseClient.from("historial_equipo").select("id, imei").eq("mc", f.nuevo).eq("mc_anterior", f.cadenaMc).eq("tipo_evento", "Regresó de AMMI");
+          for (const ev of (evs || [])) {
+            await supabaseClient.from("historial_equipo").update({ mc: f.enviado, notas: `Reparado por AMMI con cambio de carcasa: serial ${f.cadenaMc} → ${f.enviado} (mismo IMEI). Corregido al importar la hoja de AMMI.` }).eq("id", ev.id);
+            if (ev.imei) await supabaseClient.rpc("recalcular_registro_maestro", { p_imei: ev.imei });
+          }
+        }
         let error;
         if (f.pend) ({ error } = await supabaseClient.from("componentes_retirados").update(datos).eq("id", f.pend.id));
         else ({ error } = await supabaseClient.from("componentes_retirados").insert({
           fecha: new Date(fecha + "T12:00:00").toISOString(), cliente: f.cliente || null, m_control: f.mc || null, tipo_componente: f.tipo, serial_retirado: f.enviado,
           estado: "Revisado", reparacion: "Registro creado al importar la hoja de AMMI (no figuraba el envío).", destino: DESTINO_AMMI, ...datos }));
         if (error) { log.push(`❌ ${f.enviado}: ${error.message}`); continue; }
-        let linea = `✅ ${f.enviado}` + (f.resultado === "carcasa" ? ` → ${f.nuevo}` : f.resultado === "repos" ? ` (reposición${f.nuevo ? " " + f.nuevo : ""})` : " (reparado)");
+        let linea = (f.corregirCadena ? `🔗 ${f.cadenaMc} → ${f.enviado} corregido · ` : "") + `✅ ${f.enviado}` + (f.resultado === "carcasa" ? ` → ${f.nuevo}` : f.resultado === "repos" ? ` (reposición${f.nuevo ? " " + f.nuevo : ""})` : " (reparado)");
         if (f.resultado === "carcasa") {
           const aviso = await registrarCambioCarcasaEnVidaDelEquipo({ m_control: f.enviado, id_ot: f.pend ? f.pend.id_ot : null }, f.nuevo, fecha, nota, f.imei || null);
           linea += aviso ? ` · ⚠️ ${aviso}` : " · 📒 Vida";
