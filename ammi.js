@@ -26,6 +26,25 @@ const CATEGORIA_1RA = "1ra categoría";
 // cliente venía, así que aquí entran todos.
 
 let enviosData = [];
+
+function esManagerAmmi() {
+  return ((window.perfilActual && window.perfilActual.rol) || sessionStorage.getItem("lb_rol")) === "manager";
+}
+
+// Borra un envío a AMMI que sigue pendiente (sin regreso). Pensado para duplicados.
+async function eliminarEnvioPendiente(id) {
+  const c = enviosData.find(x => String(x.id) === String(id));
+  if (!c) return;
+  if (c.ammi_fecha_regreso) { alert("Este envío ya tiene regreso registrado: no se puede eliminar desde aquí."); return; }
+  const otros = enviosData.filter(x => x.id !== c.id && x.m_control === c.m_control && x.tipo_componente === c.tipo_componente && x.destino === c.destino);
+  const detalle = `${c.tipo_componente || "Componente"} ${c.serial_retirado || c.m_control}\nMC: ${c.m_control}\nEnvío: ${new Date(c.fecha).toLocaleDateString("es-ES")}${c.id_ot ? "\nOT: " + c.id_ot + " (ATENCIÓN: está ligado a una OT)" : ""}`;
+  const extra = otros.length ? `\n\nEste MC tiene ${otros.length} registro(s) más de ese tipo en AMMI.` : "\n\n⚠️ Es el ÚNICO registro de este componente en AMMI.";
+  if (!confirm(`¿Eliminar este envío pendiente a AMMI?\n\n${detalle}${extra}\n\nNo se puede deshacer.`)) return;
+  const { data, error } = await supabaseClient.from("componentes_retirados").delete().eq("id", c.id).is("ammi_fecha_regreso", null).select("id");
+  if (error) { alert("❌ No se pudo eliminar: " + error.message); return; }
+  if (!data || !data.length) { alert("No se eliminó nada (puede que ya no exista o que no tengas permiso)."); return; }
+  cargarEnvios();
+}
 let editandoId = null;
 
 // Para el Módulo de Control se cuenta "veces enviado" por MC (el módulo es
@@ -194,6 +213,7 @@ function renderTabla() {
       }</td>
       <td>
         <button class="btn-editar-regreso btn-secundario btn-compacto" data-id="${c.id}">${c.ammi_fecha_regreso ? "Editar" : "Registrar regreso"}</button>
+        ${!c.ammi_fecha_regreso && esManagerAmmi() ? `<button class="btn-eliminar-envio btn-secundario btn-compacto" data-id="${c.id}" title="Borrar este envío pendiente (por ejemplo, si está duplicado)">🗑 Eliminar</button>` : ""}
       </td>
     </tr>
   `;
@@ -201,6 +221,9 @@ function renderTabla() {
 
   tbody.querySelectorAll(".btn-editar-regreso").forEach(btn => {
     btn.addEventListener("click", () => { editandoId = btn.dataset.id; renderTabla(); });
+  });
+  tbody.querySelectorAll(".btn-eliminar-envio").forEach(btn => {
+    btn.addEventListener("click", () => eliminarEnvioPendiente(btn.dataset.id));
   });
   tbody.querySelectorAll(".btn-cancelar-regreso").forEach(btn => {
     btn.addEventListener("click", () => { editandoId = null; renderTabla(); });
